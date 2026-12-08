@@ -2677,6 +2677,12 @@ with tab7:
 
     _live_root = Path(__file__).resolve().parent
     try:
+        for _k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
+            if not os.environ.get(_k) and _k in st.secrets:
+                os.environ[_k] = str(st.secrets[_k])
+    except Exception:
+        pass
+    try:
         from live.alerts import read_events, DEFAULT_LOG_PATH
         ev_summary = read_events(limit=20, log_path=DEFAULT_LOG_PATH)
     except Exception:
@@ -2715,6 +2721,16 @@ with tab7:
         live_mirror = c_chk1.checkbox("Mirror", value=True, key="live_st_mirror")
         live_restore = c_chk2.checkbox("Diffusion Restore", value=False, key="live_st_restore")
         live_tg = c_chk3.checkbox("Telegram Alerts", value=False, key="live_st_tg")
+
+        with st.expander("Telegram Bot Credentials (Required to Send Alerts)", expanded=bool(live_tg and not tg_ready)):
+            st.caption("Set `TELEGRAM_BOT_TOKEN` & `TELEGRAM_CHAT_ID` here for this session, or in Streamlit App Settings -> Secrets / Windows env vars.")
+            tg_tok_inp = st.text_input("TELEGRAM_BOT_TOKEN", value=os.environ.get("TELEGRAM_BOT_TOKEN", ""), type="password", key="live_st_tg_tok")
+            tg_chat_inp = st.text_input("TELEGRAM_CHAT_ID", value=os.environ.get("TELEGRAM_CHAT_ID", ""), key="live_st_tg_chat")
+            if tg_tok_inp.strip():
+                os.environ["TELEGRAM_BOT_TOKEN"] = tg_tok_inp.strip()
+            if tg_chat_inp.strip():
+                os.environ["TELEGRAM_CHAT_ID"] = tg_chat_inp.strip()
+            tg_ready = bool(os.environ.get("TELEGRAM_BOT_TOKEN", "").strip() and os.environ.get("TELEGRAM_CHAT_ID", "").strip())
 
         run_live_btn = False
         cam_snap = None
@@ -2764,6 +2780,12 @@ with tab7:
                         unsafe_allow_html=True,
                     )
                     frame_slot.image(ann_rgb, caption="Annotated Browser Webcam Snapshot", width="stretch")
+                    if info.get("alert_triggered") and info.get("alert_event"):
+                        ev = info["alert_event"]
+                        if ev.get("telegram_sent"):
+                            st.success(f"Telegram alert sent: {ev.get('message')}")
+                        else:
+                            st.info(f"Alert logged locally (`live/events.jsonl`). Telegram: {ev.get('telegram_status')}")
                 except Exception as exc:
                     st.warning(f"Live inference unavailable in this environment: {exc}")
             else:
@@ -2825,6 +2847,12 @@ with tab7:
                                     unsafe_allow_html=True,
                                 )
                                 frame_slot.image(ann_rgb, width="stretch")
+                            if info.get("alert_triggered") and info.get("alert_event"):
+                                ev = info["alert_event"]
+                                if ev.get("telegram_sent"):
+                                    st.success(f"Telegram alert sent: {ev.get('message')}")
+                                else:
+                                    st.info(f"Alert logged locally (`live/events.jsonl`). Telegram: {ev.get('telegram_status')}")
                     except Exception as exc:
                         st.warning(f"Live stream stopped: {exc}")
                     finally:
