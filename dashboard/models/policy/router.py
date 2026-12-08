@@ -477,11 +477,18 @@ def evaluate_compliance_verdict(
 def get_policy_sample_crop(crop_id: str):
     """Serve authentic 64x64 test crop for visual evidence auditing."""
     curated_samples = {
+        "head": "dashboard/static/samples/head/ds1_hard_hat_workers2035_3.png",
+        "helmet": "dashboard/static/samples/helmet/ds2_helmet_jacket_05379_1.png",
+        "vest": "dashboard/static/samples/vest/ds2_helmet_jacket_07780_0.png"
+    }
+    fallback_samples = {
         "head": "crops_64/test/head/ds1_hard_hat_workers1018_2.png",
         "helmet": "crops_64/test/helmet/ds1_hard_hat_workers0_0.png",
         "vest": "crops_64/test/vest/ds2_helmet_jacket_00007_0.png"
     }
     img_path = curated_samples.get(crop_id.lower())
+    if not (img_path and os.path.exists(img_path)):
+        img_path = fallback_samples.get(crop_id.lower())
     if img_path and os.path.exists(img_path):
         return FileResponse(img_path, media_type="image/png")
     raise HTTPException(status_code=404, detail="Crop not found")

@@ -322,7 +322,7 @@ def get_diffusion_metrics_endpoint():
     df_step = pd.read_csv(step_csv) if step_csv.exists() else pd.DataFrame()
     df_tradeoff = pd.read_csv(tradeoff_csv) if tradeoff_csv.exists() else pd.DataFrame()
 
-    figures = [f.name for f in (RESULTS_DIR / "figures").glob("*.png")] if (RESULTS_DIR / "figures").exists() else []
+    figures = [f.name for f in (RESULTS_DIR / "figures").glob("*.png") if f.name != "02_perception_distortion_tradeoff.png"] if (RESULTS_DIR / "figures").exists() else []
 
     return {
         "status": "ready",

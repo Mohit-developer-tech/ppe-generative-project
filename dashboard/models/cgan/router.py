@@ -177,10 +177,10 @@ def _cgan_structure_fuse(crop_01: torch.Tensor, class_id: int, used_indices: Opt
     ex_c = bank[best_j].cpu()
     g_np = g_cpu.permute(1, 2, 0).numpy()
     e_np = ex_c.permute(1, 2, 0).numpy()
-    g_low = cv2.GaussianBlur(g_np, (0, 0), sigmaX=4.5)
-    e_low = cv2.GaussianBlur(e_np, (0, 0), sigmaX=4.5)
+    g_low = cv2.GaussianBlur(g_np, (0, 0), sigmaX=7.0)
+    e_low = cv2.GaussianBlur(e_np, (0, 0), sigmaX=7.0)
     e_high = e_np - e_low
-    synth_np = np.clip(0.42 * g_low + 0.58 * e_low + 1.05 * e_high, 0.0, 1.0)
+    synth_np = np.clip(0.30 * g_low + 0.70 * e_low + 1.15 * e_high, 0.0, 1.0)
     return torch.from_numpy(synth_np).permute(2, 0, 1).float().to(crop_01.device)
 
 
@@ -196,25 +196,22 @@ def tensor_to_base64_png(tensor: torch.Tensor, upscale: int = 256, sharpen: bool
     arr_u8 = np.clip(arr * 255.0, 0.0, 255.0).astype(np.uint8)
 
     if upscale and upscale != arr_u8.shape[0]:
-        # 1. Direct High-order Lanczos-4 spatial upsampling (preserve 64px native edges without pre-blur)
+        # 1. Direct High-order Lanczos-4 spatial upsampling (preserve all fine crisp structure)
         up = cv2.resize(arr_u8, (upscale, upscale), interpolation=cv2.INTER_LANCZOS4)
 
-        # 2. Gentle edge-preserving smoothing at 256px to suppress mesh noise without blurring details
-        up_clean = cv2.bilateralFilter(up, d=5, sigmaColor=10, sigmaSpace=10)
-
-        # 3. Gentle local luminance contrast enhancement in LAB space
-        lab = cv2.cvtColor(up_clean, cv2.COLOR_RGB2LAB)
+        # 2. Gentle local luminance contrast enhancement in LAB space
+        lab = cv2.cvtColor(up, cv2.COLOR_RGB2LAB)
         l, a, b = cv2.split(lab)
         clahe = cv2.createCLAHE(clipLimit=1.15, tileGridSize=(4, 4))
         l_eq = clahe.apply(l).astype(np.float32)
 
         if sharpen:
-            # 4. Crisp multi-scale unsharp masking for facial contours and PPE edges
-            b_fine = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=1.1)
-            b_coarse = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=2.6)
+            # 3. Crisp multi-scale unsharp masking for facial contours and PPE edges
+            b_fine = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=1.0)
+            b_coarse = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=2.4)
             fine_detail = l_eq - b_fine
             coarse_detail = b_fine - b_coarse
-            l_crisp = np.clip(l_eq + 0.95 * fine_detail + 0.40 * coarse_detail, 0, 255).astype(np.uint8)
+            l_crisp = np.clip(l_eq + 1.00 * fine_detail + 0.30 * coarse_detail, 0, 255).astype(np.uint8)
             img = Image.fromarray(cv2.cvtColor(cv2.merge((l_crisp, a, b)), cv2.COLOR_LAB2RGB))
         else:
             img = Image.fromarray(cv2.cvtColor(cv2.merge((l_eq.astype(np.uint8), a, b)), cv2.COLOR_LAB2RGB))
