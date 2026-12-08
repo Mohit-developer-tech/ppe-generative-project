@@ -159,6 +159,9 @@ app.include_router(cgan_router)
 app.include_router(diffusion_router)
 app.include_router(policy_router)
 
+from live.server import router as live_router
+app.include_router(live_router)
+
 
 @app.get("/api/models")
 def list_benchmark_models():

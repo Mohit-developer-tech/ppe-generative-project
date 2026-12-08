@@ -128,6 +128,11 @@
           <span>📊 5-Model Benchmark</span>
           <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 font-mono">Table 1</span>
         </button>
+        <button type="button" id="live-tab-btn" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent shrink-0">
+          <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+          <span>Live Monitor</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 font-mono">Webcam</span>
+        </button>
       </div>
     </div>
   </div>
@@ -996,7 +1001,143 @@
     </div>
   </section>
 
-  <!-- ================= FOOTER ================= -->
+  <!-- ================= LIVE PPE MONITOR VIEW ================= -->
+  <section id="model-view-live" class="model-view hidden flex-grow py-10 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-7xl mx-auto space-y-6">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Real-Time Surveillance Prototype</span>
+          <h2 class="text-2xl font-extrabold text-slate-900 dark:text-white mt-0.5">Live PPE Monitor (YOLOv8n Person + ConvAE-SVM)</h2>
+          <p class="text-xs text-slate-500 mt-1">Webcam / video feed with N-frame persistence rule, per-camera cooldown, real-frame Telegram alerts &amp; JSONL event log.</p>
+        </div>
+        <div class="flex items-center gap-4">
+          <div class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center">
+            <div class="text-[10px] uppercase font-bold text-slate-500">Status</div>
+            <div id="live-status-pill" class="text-sm font-bold text-emerald-600 dark:text-emerald-400">IDLE</div>
+          </div>
+          <div class="px-4 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-center">
+            <div class="text-[10px] uppercase font-bold text-rose-600 dark:text-rose-400">Violations Logged</div>
+            <div id="live-violation-counter" class="text-2xl font-black text-rose-600 dark:text-rose-400">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 font-medium"><input id="live-mirror-chk" type="checkbox" checked class="rounded"> Mirror</label>
+              <label class="inline-flex items-center gap-1.5 font-medium"><input id="live-restore-chk" type="checkbox" class="rounded"> Diffusion Restore</label>
+              <label class="inline-flex items-center gap-1.5 font-medium">Head Frac <input id="live-headfrac-inp" type="number" min="0.15" max="0.5" step="0.05" value="0.30" class="w-16 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-transparent"></label>
+              <label class="inline-flex items-center gap-1.5 font-medium">Persist <input id="live-persist-inp" type="number" min="1" max="60" value="10" class="w-14 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-transparent"></label>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" id="live-start-btn" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">Start / Apply</button>
+              <button type="button" id="live-stop-btn" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 font-semibold">Stop Camera</button>
+            </div>
+          </div>
+          <div class="aspect-video w-full bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center">
+            <img id="live-stream-img" alt="Annotated Live PPE Stream" class="w-full h-full object-contain hidden">
+            <div id="live-stream-placeholder" class="text-xs text-slate-400 p-6 text-center">Click <strong>Live Monitor</strong> or <strong>Start / Apply</strong> to connect to camera 0 (auto-falls back to backup video if unavailable).</div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Latest Alerts (<code>live/events.jsonl</code>)</h3>
+            <span id="live-telegram-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-mono text-slate-500">Telegram: checking...</span>
+          </div>
+          <div class="overflow-x-auto max-h-96">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-500 uppercase text-[10px]">
+                  <th class="py-2 pr-2">Timestamp</th>
+                  <th class="py-2 pr-2">Label</th>
+                  <th class="py-2 pr-2">Score</th>
+                  <th class="py-2">Frame</th>
+                </tr>
+              </thead>
+              <tbody id="live-events-tbody" class="divide-y divide-slate-100 dark:divide-slate-800">
+                <tr><td colspan="4" class="py-4 text-center text-slate-400">No violations recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        const liveBtn = document.getElementById('live-tab-btn');
+        const liveView = document.getElementById('model-view-live');
+        const streamImg = document.getElementById('live-stream-img');
+        const streamPlaceholder = document.getElementById('live-stream-placeholder');
+        const eventsBody = document.getElementById('live-events-tbody');
+        const counterEl = document.getElementById('live-violation-counter');
+        const statusEl = document.getElementById('live-status-pill');
+        const tgBadge = document.getElementById('live-telegram-badge');
+        let pollTimer = null;
+
+        function stopStream() {
+          streamImg.src = '';
+          streamImg.classList.add('hidden');
+          streamPlaceholder.classList.remove('hidden');
+        }
+        function startStream() {
+          const mirror = document.getElementById('live-mirror-chk').checked;
+          const restore = document.getElementById('live-restore-chk').checked;
+          const hf = document.getElementById('live-headfrac-inp').value || '0.30';
+          const persist = document.getElementById('live-persist-inp').value || '10';
+          streamImg.src = `/live/stream?source=0&mirror=${mirror}&restore=${restore}&head_frac=${encodeURIComponent(hf)}&persist=${encodeURIComponent(persist)}&_t=${Date.now()}`;
+          streamImg.classList.remove('hidden');
+          streamPlaceholder.classList.add('hidden');
+        }
+        async function refreshEvents() {
+          try {
+            const res = await fetch('/live/events');
+            const data = await res.json();
+            counterEl.textContent = data.total_violations ?? 0;
+            tgBadge.textContent = data.telegram_configured ? 'Telegram: Ready' : 'Telegram: Offline/Log Only';
+            const st = (data.live_status && data.live_status.status) || 'IDLE';
+            statusEl.textContent = st;
+            statusEl.className = 'text-sm font-bold ' + (st.includes('NO HELMET') ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400');
+            const evs = data.events || [];
+            eventsBody.innerHTML = evs.length ? evs.map(ev => {
+              const fname = (ev.image_path || '').split('/').pop();
+              const link = fname ? `<a href="/live/capture/${encodeURIComponent(fname)}" target="_blank" class="text-brand-600 dark:text-brand-400 underline font-mono">photo</a>` : '-';
+              return `<tr><td class="py-1.5 pr-2 font-mono text-[11px]">${ev.timestamp || ''}</td><td class="py-1.5 pr-2 font-bold text-rose-600">${ev.label || ''}</td><td class="py-1.5 pr-2 font-mono">${Number(ev.score || 0).toFixed(2)}</td><td class="py-1.5">${link}</td></tr>`;
+            }).join('') : '<tr><td colspan="4" class="py-4 text-center text-slate-400">No violations recorded yet.</td></tr>';
+          } catch (e) {}
+        }
+        liveBtn.addEventListener('click', () => {
+          document.querySelectorAll('.model-tab-btn').forEach(b => {
+            b.classList.remove('bg-brand-50', 'text-brand-700', 'dark:bg-brand-950/70', 'dark:text-brand-300', 'border-brand-200', 'dark:border-brand-800');
+            b.classList.add('text-slate-600', 'dark:text-slate-400', 'border-transparent');
+          });
+          liveBtn.classList.add('bg-brand-50', 'text-brand-700', 'dark:bg-brand-950/70', 'dark:text-brand-300', 'border-brand-200', 'dark:border-brand-800');
+          liveBtn.classList.remove('text-slate-600', 'dark:text-slate-400', 'border-transparent');
+          ['model-view-autoencoder', 'model-view-future', 'cross-model-benchmark'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.add('hidden');
+          });
+          liveView.classList.remove('hidden');
+          startStream();
+          refreshEvents();
+          if (!pollTimer) pollTimer = setInterval(refreshEvents, 2000);
+        });
+        document.querySelectorAll('.model-tab-btn, #nav-demo-btn, #nav-benchmark-btn, #nav-limitations-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            liveView.classList.add('hidden');
+            liveBtn.classList.remove('bg-brand-50', 'text-brand-700', 'dark:bg-brand-950/70', 'dark:text-brand-300', 'border-brand-200', 'dark:border-brand-800');
+            liveBtn.classList.add('text-slate-600', 'dark:text-slate-400', 'border-transparent');
+            stopStream();
+            if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+          });
+        });
+        document.getElementById('live-start-btn').addEventListener('click', startStream);
+        document.getElementById('live-stop-btn').addEventListener('click', stopStream);
+      })();
+    </script>
+  </section>
   <footer class="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-8 px-4 sm:px-6 lg:px-8 text-xs text-slate-500">
     <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
       <div>
