@@ -111,15 +111,11 @@ class PPEMonitorEngine:
         self.alerts_sent = 0
         self._last_detections: List[Dict[str, Any]] = []
         self._fps_ema = 0.0
-        self._prev_time = time.perf_counter()
+        self._prev_time = None
 
     def process_frame(self, frame_bgr: np.ndarray) -> Tuple[np.ndarray, Dict[str, Any]]:
         """Process one BGR frame, annotate boxes/HUD, and trigger persistent alerts."""
-        now_perf = time.perf_counter()
-        dt = max(1e-4, now_perf - self._prev_time)
-        self._prev_time = now_perf
-        inst_fps = 1.0 / dt
-        self._fps_ema = inst_fps if self._fps_ema == 0.0 else (0.8 * self._fps_ema + 0.2 * inst_fps)
+        t_start = time.perf_counter()
 
         frame = cv2.flip(frame_bgr, 1) if self.mirror else frame_bgr.copy()
         run_inference = (self.frame_idx % self.stride == 0) or (len(self._last_detections) == 0)
@@ -143,6 +139,12 @@ class PPEMonitorEngine:
             self._last_detections = detections
         else:
             detections = self._last_detections
+
+        t_end = time.perf_counter()
+        dt = max(1e-3, (t_end - self._prev_time) if self._prev_time is not None else (t_end - t_start))
+        self._prev_time = t_end
+        inst_fps = min(120.0, 1.0 / dt)
+        self._fps_ema = inst_fps if self._fps_ema == 0.0 else (0.8 * self._fps_ema + 0.2 * inst_fps)
 
         violation_scores = [d["score"] for d in detections if d["label"] == "head"]
         has_violation = len(violation_scores) > 0
@@ -234,10 +236,10 @@ class PPEMonitorEngine:
             cv2.putText(vis, tag, (hx1 + 5, ty - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2)
 
         # HUD panel top-left
-        cv2.rectangle(vis, (10, 10), (315, 108), (18, 22, 30), -1)
-        cv2.rectangle(vis, (10, 10), (315, 108), status_color, 2)
+        cv2.rectangle(vis, (10, 10), (345, 108), (18, 22, 30), -1)
+        cv2.rectangle(vis, (10, 10), (345, 108), status_color, 2)
         cv2.putText(vis, status_text, (20, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.85, status_color, 2)
-        cv2.putText(vis, f"FPS: {self._fps_ema:.1f}", (215, 36), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (235, 240, 245), 1)
+        cv2.putText(vis, f"FPS: {self._fps_ema:.1f}", (230, 36), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (235, 240, 245), 1)
 
         # Persistence progress bar (0 -> N)
         ratio = min(1.0, self.consec_violations / float(self.persist))
