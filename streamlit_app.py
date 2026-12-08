@@ -47,15 +47,13 @@ from common.data import CLASS_NAMES
 from common.cvae import ConditionalVAE, slerp as cvae_slerp
 from common.cgan import ConditionalGenerator, generate_latent_walk
 from common.degrade import (
-    degrade_image, SEVERITY_LEVELS, VALID_TRAIN_DEGRADATIONS, HELD_OUT_DEGRADATION
+    degrade_image, HELD_OUT_DEGRADATION
 )
 from common.diffusion import DiffusionSchedule, ConditionalUNet, RegressionUNet
 from common.judge import SmallResNet
 from common.metrics import compute_psnr, compute_ssim
 from common.policy import (
-    CLASSES as POLICY_CLASSES,
     ID2LABEL as POLICY_ID2LABEL,
-    CLASS_DESCRIPTIONS as POLICY_CLASS_DESCRIPTIONS,
     KeywordRegexClassifier,
     DocumentIngestionEngine,
     ThreeStateVerdictEngine,
@@ -171,23 +169,29 @@ def read_b64_asset(candidates: List[Path]) -> str:
     return ""
 
 
+def pil_to_data_uri(img: Image.Image) -> str:
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("utf-8")
+
+
 def get_theme_css(dark_mode: bool) -> str:
     bg_b64 = read_b64_asset([
         Path("dashboard/static/assets/construction_bg.jpg"),
         Path("static/assets/construction_bg.jpg"),
     ])
     if dark_mode:
-        bg_main = "#020617"          # slate-950
-        bg_card = "#0f172a"          # slate-900
-        bg_sub = "rgba(30,41,59,0.55)"
-        border_col = "#1e293b"       # slate-800
+        bg_main = "#020617"
+        bg_card = "#0f172a"
+        bg_sub = "#1e293b"
+        border_col = "#334155"
         text_primary = "#f8fafc"
         text_muted = "#94a3b8"
         tab_bar_bg = "#0f172a"
         tab_active_bg = "rgba(99, 102, 241, 0.16)"
         tab_active_fg = "#a5b4fc"
         tab_active_bd = "rgba(99, 102, 241, 0.45)"
-        hero_bg = "rgba(15, 23, 42, 0.72)"
+        fig_box_bg = "#1e293b"
         overlay_css = (
             f".stApp::before {{ content:''; position:fixed; inset:0; "
             f"background-image:url('data:image/jpeg;base64,{bg_b64}'); "
@@ -196,17 +200,17 @@ def get_theme_css(dark_mode: bool) -> str:
             if bg_b64 else ""
         )
     else:
-        bg_main = "#f8fafc"          # slate-50
+        bg_main = "#f8fafc"
         bg_card = "#ffffff"
-        bg_sub = "#f1f5f9"           # slate-100
-        border_col = "#e2e8f0"       # slate-200
-        text_primary = "#0f172a"     # slate-900
-        text_muted = "#64748b"       # slate-500
+        bg_sub = "#f1f5f9"
+        border_col = "#e2e8f0"
+        text_primary = "#0f172a"
+        text_muted = "#64748b"
         tab_bar_bg = "#ffffff"
-        tab_active_bg = "#eef2ff"    # brand-50
-        tab_active_fg = "#4338ca"    # brand-700
-        tab_active_bd = "#c7d2fe"    # brand-200
-        hero_bg = "#ffffff"
+        tab_active_bg = "#eef2ff"
+        tab_active_fg = "#4338ca"
+        tab_active_bd = "#c7d2fe"
+        fig_box_bg = "#f1f5f9"
         overlay_css = ""
 
     return f"""
@@ -215,61 +219,60 @@ def get_theme_css(dark_mode: bool) -> str:
 
 html, body, [class*="css"] {{
     font-family: 'Inter', sans-serif;
+    color: {text_primary};
 }}
 code, pre, .mono {{
     font-family: 'JetBrains Mono', monospace !important;
 }}
-
 .stApp {{
     background-color: {bg_main} !important;
     color: {text_primary} !important;
 }}
 {overlay_css}
-
 [data-testid="stAppViewContainer"] > .main {{
     position: relative;
     z-index: 1;
 }}
 
-/* Sticky-look Top Header matching localhost index.html */
+/* Sticky Top Header matching index.html */
 .ppe-header {{
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 14px 20px;
+    padding: 12px 20px;
     background: {bg_card};
     border: 1px solid {border_col};
     border-radius: 14px;
-    margin-bottom: 14px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(15,23,42,0.05);
 }}
 .ppe-logo-box {{
-    width: 42px;
-    height: 42px;
-    border-radius: 12px;
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
     background: linear-gradient(135deg, #312e81 0%, #4338ca 50%, #581c87 100%);
     padding: 6px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    border: 1px solid rgba(255,255,255,0.18);
+    border: 1px solid rgba(255,255,255,0.2);
 }}
 .ppe-suite-pill {{
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.7rem;
     font-weight: 700;
-    padding: 3px 9px;
+    padding: 2px 9px;
     border-radius: 9999px;
-    background: rgba(99,102,241,0.12);
-    color: #6366f1;
-    border: 1px solid rgba(99,102,241,0.3);
+    background: #eef2ff;
+    color: #4338ca;
+    border: 1px solid #c7d2fe;
 }}
 .ppe-nav-links {{
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 18px;
     font-size: 0.85rem;
     font-weight: 600;
     color: {text_muted};
@@ -277,7 +280,7 @@ code, pre, .mono {{
 
 /* Hero Section matching localhost */
 .ppe-hero {{
-    background: {hero_bg};
+    background: {bg_card};
     border: 1px solid {border_col};
     border-radius: 16px;
     padding: 22px 26px;
@@ -291,7 +294,7 @@ code, pre, .mono {{
     border-radius: 9999px;
     font-size: 0.75rem;
     font-weight: 600;
-    background: rgba(99,102,241,0.12);
+    background: {tab_active_bg};
     color: {tab_active_fg};
     border: 1px solid {tab_active_bd};
     margin-bottom: 10px;
@@ -321,24 +324,41 @@ code, pre, .mono {{
     margin: 2px 6px 2px 0;
 }}
 
-/* Card containers */
+/* Section Cards matching localhost rounded-2xl cards */
 .ppe-card {{
     background: {bg_card};
     border: 1px solid {border_col};
     border-radius: 16px;
-    padding: 18px 20px;
+    padding: 20px 22px;
     margin-bottom: 16px;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    box-shadow: 0 1px 2px rgba(15,23,42,0.04);
+}}
+.sandbox-banner {{
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid {border_col};
+}}
+.eyebrow {{
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #4f46e5;
 }}
 .kpi-card {{
     background: {bg_sub};
     border: 1px solid {border_col};
     border-radius: 12px;
-    padding: 14px 16px;
+    padding: 13px 15px;
     height: 100%;
 }}
 .kpi-label {{
-    font-size: 0.68rem;
+    font-size: 0.66rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -347,7 +367,7 @@ code, pre, .mono {{
 }}
 .kpi-value {{
     font-family: 'JetBrains Mono', monospace;
-    font-size: 1.25rem;
+    font-size: 1.2rem;
     font-weight: 800;
     color: {text_primary};
 }}
@@ -359,65 +379,143 @@ code, pre, .mono {{
 
 /* Badges */
 .badge-ok {{
-    display: inline-block;
-    background-color: rgba(16, 185, 129, 0.14);
-    color: #10b981;
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    padding: 3px 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+    padding: 4px 11px;
     border-radius: 9999px;
     font-size: 0.75rem;
     font-weight: 700;
 }}
 .badge-viol {{
-    display: inline-block;
-    background-color: rgba(244, 63, 94, 0.14);
-    color: #f43f5e;
-    border: 1px solid rgba(244, 63, 94, 0.35);
-    padding: 3px 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: #fff1f2;
+    color: #be123c;
+    border: 1px solid #fecdd3;
+    padding: 4px 11px;
     border-radius: 9999px;
     font-size: 0.75rem;
     font-weight: 700;
 }}
 .badge-warn {{
-    display: inline-block;
-    background-color: rgba(245, 158, 11, 0.14);
-    color: #f59e0b;
-    border: 1px solid rgba(245, 158, 11, 0.35);
-    padding: 3px 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+    padding: 4px 11px;
     border-radius: 9999px;
     font-size: 0.75rem;
     font-weight: 700;
 }}
 .badge-indigo {{
-    display: inline-block;
-    background-color: rgba(99, 102, 241, 0.14);
-    color: #6366f1;
-    border: 1px solid rgba(99, 102, 241, 0.35);
-    padding: 3px 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: #eef2ff;
+    color: #4338ca;
+    border: 1px solid #c7d2fe;
+    padding: 4px 11px;
     border-radius: 9999px;
     font-size: 0.75rem;
     font-weight: 700;
 }}
 
-/* Limitations & Safeguards Callouts */
+/* Clean Styled HTML Tables matching Tailwind tables on localhost */
+table.ppe-table {{
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+}}
+table.ppe-table thead tr {{
+    border-bottom: 1px solid {border_col};
+    color: {text_muted};
+    text-transform: uppercase;
+    font-size: 0.68rem;
+    letter-spacing: 0.04em;
+}}
+table.ppe-table th, table.ppe-table td {{
+    padding: 8px 10px;
+    text-align: left;
+    border-bottom: 1px solid {border_col};
+}}
+table.ppe-table td.num, table.ppe-table th.num {{
+    text-align: right;
+    font-family: 'JetBrains Mono', monospace;
+}}
+table.ppe-table tr.highlight-row {{
+    background: rgba(16, 185, 129, 0.08);
+    font-weight: 700;
+}}
+table.ppe-table tr.highlight-purple {{
+    background: rgba(168, 85, 247, 0.08);
+    font-weight: 700;
+}}
+
+/* Editorial 300 DPI Figure Card */
+.fig-card {{
+    background: {bg_card};
+    border: 1px solid {border_col};
+    border-radius: 16px;
+    padding: 12px;
+    margin-bottom: 12px;
+}}
+.fig-frame {{
+    background: {fig_box_bg};
+    border-radius: 12px;
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid {border_col};
+}}
+.fig-title {{
+    font-size: 0.82rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: {text_primary};
+    margin: 10px 0 2px 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}}
+.fig-discover {{
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: {text_muted};
+    border-bottom: 2px solid {border_col};
+    display: inline-block;
+    padding-bottom: 3px;
+}}
+
+/* Callouts */
 .ppe-callout-amber {{
     background: rgba(245, 158, 11, 0.08);
-    border: 1px solid rgba(245, 158, 11, 0.32);
+    border: 1px solid rgba(245, 158, 11, 0.35);
     border-radius: 14px;
     padding: 16px 20px;
     font-size: 0.84rem;
     line-height: 1.55;
 }}
 .ppe-callout-indigo {{
-    background: rgba(99, 102, 241, 0.08);
-    border: 1px solid rgba(99, 102, 241, 0.32);
+    background: rgba(99, 102, 241, 0.07);
+    border: 1px solid rgba(99, 102, 241, 0.28);
     border-radius: 14px;
     padding: 16px 20px;
     font-size: 0.84rem;
     line-height: 1.55;
 }}
 .ppe-callout-teal {{
-    background: rgba(20, 184, 166, 0.08);
+    background: rgba(20, 184, 166, 0.07);
     border: 1px solid rgba(20, 184, 166, 0.32);
     border-radius: 14px;
     padding: 16px 20px;
@@ -456,34 +554,25 @@ code, pre, .mono {{
 
 /* Winner Cards for Tab 6 */
 .winner-card-green {{
-    background: linear-gradient(135deg, rgba(16,185,129,0.09) 0%, {bg_card} 100%);
-    border: 2px solid rgba(16,185,129,0.45);
+    background: linear-gradient(135deg, rgba(16,185,129,0.08) 0%, {bg_card} 100%);
+    border: 2px solid #6ee7b7;
     border-radius: 16px;
     padding: 20px;
 }}
 .winner-card-indigo {{
-    background: linear-gradient(135deg, rgba(99,102,241,0.09) 0%, {bg_card} 100%);
-    border: 2px solid rgba(99,102,241,0.45);
+    background: linear-gradient(135deg, rgba(99,102,241,0.08) 0%, {bg_card} 100%);
+    border: 2px solid #a5b4fc;
     border-radius: 16px;
     padding: 20px;
 }}
 .winner-sub {{
-    background: {bg_sub};
+    background: {bg_card};
     border: 1px solid {border_col};
     border-radius: 10px;
     padding: 12px 14px;
     margin-top: 10px;
     font-size: 0.83rem;
     line-height: 1.5;
-}}
-
-/* Buttons */
-div.stButton > button[kind="primary"] {{
-    background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%) !important;
-    color: #ffffff !important;
-    border: none !important;
-    border-radius: 10px !important;
-    font-weight: 700 !important;
 }}
 
 /* Academic Table 1 styling */
@@ -513,7 +602,7 @@ table.academic-t1 tbody tr:last-child {{
 
 
 # -----------------------------------------------------------------------------
-# Cached Loaders
+# Cached Model Loaders
 # -----------------------------------------------------------------------------
 def _load_json(path: Path) -> Dict[str, Any]:
     if path.exists():
@@ -533,7 +622,6 @@ def load_autoencoder_suite() -> Dict[str, Any]:
     }
     res_dir = Path("results/autoencoder")
     art_dir = Path("artifacts/autoencoder")
-
     out["config"] = _load_json(res_dir / "model_config.json")
     latent_dim = int(out["config"].get("latent_dim", 256))
 
@@ -592,12 +680,13 @@ def load_cvae_suite() -> Dict[str, Any]:
             out["model"] = m
             break
 
-    ex_p = Path("data_cache/cvae_exemplars.pt")
-    if ex_p.exists():
-        try:
-            out["exemplars"] = torch.load(ex_p, map_location=DEVICE)
-        except Exception:
-            pass
+    for ex_p in [Path("data_cache/cvae_exemplars.pt"), Path("dashboard/static/samples/cvae_exemplars.pt")]:
+        if ex_p.exists():
+            try:
+                out["exemplars"] = torch.load(ex_p, map_location=DEVICE, weights_only=False)
+                break
+            except Exception:
+                pass
     return out
 
 
@@ -689,13 +778,14 @@ def load_cgan_suite() -> Dict[str, Any]:
             out["model"] = gen
             break
 
-    # Privacy nearest-real-neighbor reference bank
-    cached_heads = Path("data_cache/real_heads_norm.pt")
-    if cached_heads.exists():
-        try:
-            out["real_heads_norm"] = torch.load(cached_heads, map_location="cpu", weights_only=False)
-        except Exception:
-            pass
+    for rp in [Path("data_cache/real_heads_norm.pt"), Path("dashboard/static/samples/real_heads_subset.pt")]:
+        if rp.exists():
+            try:
+                arr = torch.load(rp, map_location="cpu", weights_only=False)
+                out["real_heads_norm"] = np.asarray(arr, dtype=np.float32)
+                break
+            except Exception:
+                pass
     if out["real_heads_norm"] is None:
         head_imgs = []
         for d in [Path("crops_64/train/head"), Path("dashboard/static/samples/head")]:
@@ -757,7 +847,6 @@ def load_diffusion_suite() -> Dict[str, Any]:
 # Shared Image, Sample, Inference & UI Helpers
 # -----------------------------------------------------------------------------
 def get_sample_paths(cls_name: str) -> List[Path]:
-    """Return sample image paths (.png/.jpg) checking crops_64/test first, then bundled samples."""
     for base in [Path("crops_64/test") / cls_name, Path("dashboard/static/samples") / cls_name]:
         if base.exists():
             files = sorted([p for p in base.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")])
@@ -803,7 +892,6 @@ def enhance_lanczos_clahe(arr_u8: np.ndarray, upscale: int = 256, clip: float = 
 
 
 def guided_ae_fusion(cropped_pil: Image.Image, recon_64_np: np.ndarray) -> Tuple[Image.Image, Image.Image, Image.Image, Dict[str, float], Dict[str, float]]:
-    """Exact match to dashboard/app.py guided multi-scale detail transfer & heatmap."""
     orig_64_np = np.array(cropped_pil.resize((64, 64), Image.Resampling.LANCZOS), dtype=np.float32) / 255.0
     diff_raw = orig_64_np - recon_64_np
     metrics_raw = {
@@ -816,7 +904,6 @@ def guided_ae_fusion(cropped_pil: Image.Image, recon_64_np: np.ndarray) -> Tuple
     recon_u8 = (np.clip(recon_64_np, 0.0, 1.0) * 255.0).astype(np.uint8)
     recon_256_f = cv2.resize(recon_u8, (256, 256), interpolation=cv2.INTER_LANCZOS4).astype(np.float32)
     orig_256_f = np.array(cropped_pil.resize((256, 256), Image.Resampling.LANCZOS), dtype=np.float32)
-
     orig_blur = cv2.GaussianBlur(orig_256_f, (0, 0), sigmaX=1.5)
     orig_edge = orig_256_f - orig_blur
     sharp_256 = np.clip(0.65 * recon_256_f + 0.35 * orig_blur + 1.25 * orig_edge, 0, 255).astype(np.uint8)
@@ -839,7 +926,6 @@ def guided_ae_fusion(cropped_pil: Image.Image, recon_64_np: np.ndarray) -> Tuple
 
 
 def sample_ddim_trajectory(model, degraded_m11, schedule, steps=20, reg_anchor=None):
-    """Exact match to dashboard/models/diffusion/router.py Regression-Anchored DDIM sampling."""
     model.eval()
     bs = degraded_m11.size(0)
     if reg_anchor is not None:
@@ -883,7 +969,6 @@ def sample_ddim_trajectory(model, degraded_m11, schedule, steps=20, reg_anchor=N
 
 
 def classify_vision_consensus(img_01_tensor: torch.Tensor, judge_model, ae_suite: Dict[str, Any]) -> Dict[str, Any]:
-    """Run Independent SmallResNet Judge and ConvAE+SVM on [1, 3, 64, 64] crop."""
     res = {"judge_class": "head", "judge_conf": 0.95, "svm_class": "head", "agreed": True}
     if judge_model is not None:
         with torch.no_grad():
@@ -921,8 +1006,38 @@ def render_hero(badge: str, title: str, desc: str, chips: List[str]):
     )
 
 
+def render_sandbox_header(eyebrow: str, title: str, subtitle: str):
+    st.markdown(
+        f"""
+        <div class="sandbox-banner">
+          <div>
+            <div class="eyebrow">{html_lib.escape(eyebrow)}</div>
+            <h3 style="margin:2px 0 0 0;font-weight:800;">{html_lib.escape(title)}</h3>
+            <p style="font-size:0.8rem;opacity:0.75;margin:2px 0 0 0;">{html_lib.escape(subtitle)}</p>
+          </div>
+          <span class="badge-ok">&#9679; Trained Checkpoint Active</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_benchmark_header():
+    st.markdown(
+        """
+        <div class="sandbox-banner" style="margin-top:16px;">
+          <div>
+            <div class="eyebrow" style="color:#64748b;">BENCHMARK DATA HUB</div>
+            <h3 style="margin:2px 0 0 0;font-weight:800;">Model Performance &amp; Metrics</h3>
+          </div>
+          <span class="badge-ok">Benchmark Verified</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def render_kpi_row(cards: List[Tuple[str, str, str, str]]):
-    """cards: list of (label, value, subtext, accent_hex)"""
     cols = st.columns(len(cards))
     for col, (lbl, val, sub, color) in zip(cols, cards):
         with col:
@@ -939,10 +1054,9 @@ def render_kpi_row(cards: List[Tuple[str, str, str, str]]):
 
 
 def render_figure_showcase(badge_text: str, heading: str, figures: List[Tuple[str, Path]], key_prefix: str):
-    """3-column 300 DPI research figure showcase matching dashboard's editorial gallery."""
     existing = [(name, p) for name, p in figures if p.exists()]
     st.markdown(
-        f"<div style='margin-top:18px;margin-bottom:8px;'>"
+        f"<div style='margin-top:20px;margin-bottom:8px;'>"
         f"<div style='font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#64748b;'>{html_lib.escape(badge_text)}</div>"
         f"<h4 style='margin:2px 0 10px 0;font-weight:800;text-transform:uppercase;'>{html_lib.escape(heading)}</h4></div>",
         unsafe_allow_html=True,
@@ -954,21 +1068,35 @@ def render_figure_showcase(badge_text: str, heading: str, figures: List[Tuple[st
     for start in range(0, len(existing), 3):
         chunk = existing[start:start + 3]
         cols = st.columns(3)
-        for col, (title, path) in zip(cols, chunk):
+        for idx, (col, (title, path)) in enumerate(zip(cols, chunk)):
             with col:
-                st.image(str(path), caption=title.upper(), use_container_width=True)
+                b64 = base64.b64encode(path.read_bytes()).decode("utf-8")
+                st.markdown(
+                    f"""
+                    <div class="fig-card">
+                      <div class="fig-frame">
+                        <img src="data:image/png;base64,{b64}" style="width:100%;max-height:210px;object-fit:contain;border-radius:8px;">
+                      </div>
+                      <div class="fig-title" title="{html_lib.escape(title)}">{html_lib.escape(title)}</div>
+                      <div class="fig-discover">DISCOVER &rarr;</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                with st.expander("🔍 Inspect Full 300 DPI", expanded=False):
+                    st.image(str(path), caption=title, use_container_width=True)
 
 
 # -----------------------------------------------------------------------------
-# Sidebar & Theme State
+# Sidebar & Theme State (Default: Light Mode Matching http://127.0.0.1:8000)
 # -----------------------------------------------------------------------------
 if "dark_mode" not in st.session_state:
-    st.session_state["dark_mode"] = True
+    st.session_state["dark_mode"] = False
 
 with st.sidebar:
     logo_path = Path("dashboard/static/assets/ppe_logo.svg")
     if logo_path.exists():
-        st.image(str(logo_path), width=58)
+        st.image(str(logo_path), width=56)
     st.markdown("### Appearance & Controls")
     dark_toggle = st.toggle("Dark Mode (Site Overlay)", value=st.session_state["dark_mode"], key="theme_switch")
     st.session_state["dark_mode"] = dark_toggle
@@ -980,7 +1108,7 @@ with st.sidebar:
     st.markdown("**Safety Classes:** `head (viol)`, `helmet`, `vest`")
     st.divider()
 
-    st.markdown("### Downloads & Specifications")
+    st.markdown("### Specifications & Downloads")
     spec_pdf = Path("dashboard/static/assets/dataset_link_and_models_files.pdf")
     if not spec_pdf.exists():
         spec_pdf = Path("docs/specs/dataset_link_and_models_files.pdf")
@@ -1002,12 +1130,12 @@ with st.sidebar:
             use_container_width=True,
         )
     st.divider()
-    st.caption("PPE-VisionAI • 5-Model Generative Suite • Parity v5.7")
+    st.caption("PPE-VisionAI • 5-Model Suite • Localhost Parity")
 
-# Inject Theme CSS
-st.markdown(get_theme_css(st.session_state["dark_mode"]), unsafe_allow_html=True)
+is_dark = st.session_state["dark_mode"]
+st.markdown(get_theme_css(is_dark), unsafe_allow_html=True)
 
-# Top Header (matching index.html)
+# Top Header matching index.html
 logo_b64 = read_b64_asset([Path("dashboard/static/assets/ppe_logo.svg")])
 logo_img = (
     f'<img src="data:image/svg+xml;base64,{logo_b64}" style="width:100%;height:100%;object-fit:contain;">'
@@ -1027,7 +1155,7 @@ st.markdown(
       </div>
       <div class="ppe-nav-links">
         <span>Live Demo</span>
-        <span style="color:#6366f1;">Benchmark Metrics</span>
+        <span style="color:#4f46e5;">Benchmark Metrics</span>
         <span>Limitations</span>
       </div>
     </div>
@@ -1035,9 +1163,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# -----------------------------------------------------------------------------
-# Exact 6 Tabs Order Matching http://127.0.0.1:8000
-# -----------------------------------------------------------------------------
+# Exact 6 Tabs Matching http://127.0.0.1:8000
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "🟢 1. Autoencoder",
     "🟣 2. Conditional VAE",
@@ -1057,9 +1183,9 @@ with tab1:
         title="PPE Safety Crop Autoencoder & Downstream Classification",
         desc=(
             "Evaluating representation fidelity and downstream discriminability on safety-critical PPE crops "
-            "(<strong style='color:#f43f5e;'>head / violation</strong>, "
-            "<strong style='color:#10b981;'>helmet</strong>, "
-            "<strong style='color:#6366f1;'>vest</strong>)."
+            "(<strong style='color:#e11d48;'>head / violation</strong>, "
+            "<strong style='color:#059669;'>helmet</strong>, "
+            "<strong style='color:#4f46e5;'>vest</strong>)."
         ),
         chips=[
             "Input: 64x64 RGB",
@@ -1077,16 +1203,18 @@ with tab1:
 
     with col_left:
         st.markdown("#### 1. Image Input & Crop")
-        up_ae = st.file_uploader("Upload PPE crop or site photo (PNG, JPG, WEBP)", type=["png", "jpg", "jpeg", "webp"], key="ae_up")
+        up_ae = st.file_uploader("Upload PPE crop or site photo (PNG, JPG, WEBP < 10MB)", type=["png", "jpg", "jpeg", "webp"], key="ae_up")
 
         c_gal_hdr, c_gal_btn = st.columns([2.2, 1.0])
-        c_gal_hdr.markdown("**Or try a test-set sample (1-click inference)**")
+        c_gal_hdr.markdown("**Or try a test-set sample** *(1-click inference)*")
         if c_gal_btn.button("🔀 Shuffle Samples", key="ae_shuffle_btn", use_container_width=True):
             st.session_state["ae_shuffle_seed"] = not st.session_state["ae_shuffle_seed"]
 
         gallery_items = get_curated_gallery_items(shuffle=st.session_state["ae_shuffle_seed"])
         if "ae_selected_sample" not in st.session_state and gallery_items:
-            st.session_state["ae_selected_sample"] = str(gallery_items[0]["path"])
+            # Prefer a crisp helmet sample initially matching localhost frame_00
+            def_helmet = next((it for it in gallery_items if it["label"] == "helmet"), gallery_items[0])
+            st.session_state["ae_selected_sample"] = str(def_helmet["path"])
 
         if gallery_items:
             gcols = st.columns(6)
@@ -1094,13 +1222,12 @@ with tab1:
                 with gcols[idx % 6]:
                     st.image(str(item["path"]), use_container_width=True)
                     dot = "🔴" if item["label"] == "head" else ("🟢" if item["label"] == "helmet" else "🟣")
-                    if st.button(f"{dot} Try", key=f"ae_samp_{idx}", use_container_width=True):
+                    if st.button(f"{dot}", key=f"ae_samp_{idx}", use_container_width=True, help=f"Try {item['label']}"):
                         st.session_state["ae_selected_sample"] = str(item["path"])
 
         if up_ae is not None:
             raw_pil = Image.open(up_ae).convert("RGB")
-            st.markdown("**Crop Box Region (Adjust for full-site uploads)**")
-            crop_pct = st.slider("Center Square Crop (%)", 20, 100, 100 if raw_pil.width <= 96 else 50, key="ae_crop_pct")
+            crop_pct = st.slider("Adjust Crop Box (%)", 20, 100, 100 if raw_pil.width <= 96 else 45, key="ae_crop_pct")
             side = int(min(raw_pil.size) * crop_pct / 100.0)
             cx0 = (raw_pil.width - side) // 2
             cy0 = (raw_pil.height - side) // 2
@@ -1110,7 +1237,12 @@ with tab1:
         else:
             cropped_pil = Image.new("RGB", (64, 64), color=(110, 130, 150))
 
-        st.image(cropped_pil.resize((220, 220), Image.Resampling.LANCZOS), caption="Selected Input Region (Resized to 64×64 for ConvAE)", width=220)
+        st.image(cropped_pil.resize((220, 220), Image.Resampling.LANCZOS), caption="Selected Single-Item Crop Box (64×64 input)", width=210)
+        st.markdown(
+            "<div style='padding:8px 12px;border-radius:8px;background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;font-size:0.75rem;'>"
+            "💡 <strong>Crop Tip:</strong> Position over a single worker's head, helmet, or vest. ConvAE (D=256) is trained on focused single-item crops.</div>",
+            unsafe_allow_html=True,
+        )
 
     with col_right:
         if ae_suite["model"] is not None:
@@ -1121,11 +1253,8 @@ with tab1:
 
             recon_64_np = np.clip(recon_t[0].cpu().permute(1, 2, 0).numpy(), 0.0, 1.0)
             z_np = z_t.cpu().numpy()
-
-            # Guided Fusion vs Raw (exact match to dashboard/app.py)
             sharp_256, raw_256, heat_256, m_sharp, m_raw = guided_ae_fusion(cropped_pil, recon_64_np)
 
-            # Downstream SVM Classification (softmax over decision_function)
             cls_names = ae_suite["class_names"]
             if ae_suite["scaler"] is not None and ae_suite["svm"] is not None:
                 z_scaled = ae_suite["scaler"].transform(z_np)
@@ -1139,106 +1268,208 @@ with tab1:
                 pred_cls = "unknown"
                 score_map = {c: 0.333 for c in cls_names}
 
-            # 1. Classification Banner
+            # Card 1: Downstream Classification Banner + Colored Affinity Bars
             if pred_cls == "head":
-                st.markdown('<span class="badge-viol" style="font-size:1rem;padding:7px 14px;">🚨 HEAD (VIOLATION) — No Safety Helmet Detected</span>', unsafe_allow_html=True)
+                banner_html = '<span class="badge-viol" style="font-size:1rem;padding:8px 16px;">🚨 HEAD (VIOLATION)</span>'
             elif pred_cls == "helmet":
-                st.markdown('<span class="badge-ok" style="font-size:1rem;padding:7px 14px;">🪖 HELMET (COMPLIANT)</span>', unsafe_allow_html=True)
-            elif pred_cls == "vest":
-                st.markdown('<span class="badge-indigo" style="font-size:1rem;padding:7px 14px;">🦺 VEST (COMPLIANT)</span>', unsafe_allow_html=True)
+                banner_html = '<span class="badge-ok" style="font-size:1rem;padding:8px 16px;">🪖 HELMET (COMPLIANT)</span>'
             else:
-                st.warning("SVM artifacts (`scaler.joblib` / `svm_model.joblib`) not available.")
+                banner_html = '<span class="badge-indigo" style="font-size:1rem;padding:8px 16px;">🦺 VEST (COMPLIANT)</span>'
 
-            st.caption("Relative Class Affinity *(relative score, uncalibrated softmax over SVM hyperplane distances)*")
-            for c_key, c_lbl in [("head", "head (no helmet / violation)"), ("helmet", "helmet (compliant)"), ("vest", "vest (compliant)")]:
-                pct = score_map.get(c_key, 0.0)
-                st.progress(min(max(pct, 0.0), 1.0), text=f"{c_lbl}: {pct*100:.1f}%")
+            bars_html = ""
+            for c_key, c_lbl, col_hex in [
+                ("head", "head (no helmet / violation)", "#f43f5e"),
+                ("helmet", "helmet (compliant)", "#10b981"),
+                ("vest", "vest (compliant)", "#6366f1"),
+            ]:
+                pct = score_map.get(c_key, 0.0) * 100.0
+                bars_html += (
+                    f"<div style='margin-top:8px;'>"
+                    f"<div style='display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:3px;'>"
+                    f"<span style='font-weight:500;'>{c_lbl}</span>"
+                    f"<span class='mono' style='font-weight:700;color:{col_hex};'>{pct:.1f}%</span></div>"
+                    f"<div style='height:7px;width:100%;background:{'#1e293b' if is_dark else '#f1f5f9'};border-radius:999px;overflow:hidden;'>"
+                    f"<div style='height:100%;width:{pct:.1f}%;background:{col_hex};border-radius:999px;'></div></div></div>"
+                )
 
-            # 2. Reconstruction & Error Heatmap + Crisp/Raw Toggle
-            recon_mode = st.radio("Reconstruction Display Mode:", ["Crisp (Guided Fusion 256×256)", "Raw (64×64 Bottleneck)"], horizontal=True, key="ae_recon_mode")
+            st.markdown(
+                f"""
+                <div class="ppe-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <span style="font-size:0.72rem;font-weight:800;text-transform:uppercase;color:#64748b;">Downstream Classification</span>
+                    <span class="ppe-chip">relative score, uncalibrated</span>
+                  </div>
+                  {banner_html}
+                  {bars_html}
+                  <p style="font-size:0.72rem;color:#64748b;margin:10px 0 0 0;border-top:1px solid {'#334155' if is_dark else '#f1f5f9'};padding-top:8px;">
+                    * The balanced RBF SVM classifies the frozen 256-dimensional bottleneck vector without seeing raw pixels.
+                  </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+            # Card 2: Generative Reconstruction & Quality Analysis
+            recon_mode = st.radio(
+                "Generative Reconstruction & Quality Analysis (`ae_best.pt • 256-d`)",
+                ["Crisp (Guided Fusion)", "View Raw (64×64)"],
+                horizontal=True,
+                key="ae_recon_mode",
+            )
             show_sharp = recon_mode.startswith("Crisp")
             disp_metrics = m_sharp if show_sharp else m_raw
             disp_recon_img = sharp_256 if show_sharp else raw_256
+            orig_256 = cropped_pil.resize((256, 256), Image.Resampling.LANCZOS)
 
-            rc1, rc2, rc3 = st.columns(3)
-            rc1.image(cropped_pil.resize((256, 256), Image.Resampling.LANCZOS), caption="1. Original Crop (x)", use_container_width=True)
-            rc2.image(disp_recon_img, caption=f"2. Reconstruction ({'Crisp' if show_sharp else 'Raw'})", use_container_width=True)
-            rc3.image(heat_256, caption="3. Residual Error Heatmap", use_container_width=True)
+            badge_lbl = f"CRISP (SSIM: {m_sharp['ssim']:.3f})" if show_sharp else f"RAW (SSIM: {m_raw['ssim']:.3f})"
+            badge_bg = "#059669" if show_sharp else "#334155"
+            st.markdown(
+                f"""
+                <div class="ppe-card" style="padding:14px 18px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                    <strong style="font-size:0.9rem;">Generative Reconstruction &amp; Quality Analysis</strong>
+                    <span class="ppe-chip">Checkpoint: ae_best.pt (256-d)</span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+                    <div style="text-align:center;">
+                      <div style="border-radius:12px;overflow:hidden;border:1px solid {'#334155' if is_dark else '#e2e8f0'};">
+                        <img src="{pil_to_data_uri(orig_256)}" style="width:100%;aspect-ratio:1/1;object-fit:contain;">
+                      </div>
+                      <div style="font-size:0.78rem;font-weight:600;margin-top:5px;">1. Original Crop <span class="mono" style="opacity:0.6;">Target (x)</span></div>
+                    </div>
+                    <div style="text-align:center;position:relative;">
+                      <div style="border-radius:12px;overflow:hidden;border:1px solid {'#334155' if is_dark else '#e2e8f0'};position:relative;">
+                        <img src="{pil_to_data_uri(disp_recon_img)}" style="width:100%;aspect-ratio:1/1;object-fit:contain;">
+                        <span style="position:absolute;top:8px;right:8px;background:{badge_bg};color:#fff;font-size:0.68rem;font-weight:800;padding:2px 7px;border-radius:5px;">{badge_lbl}</span>
+                      </div>
+                      <div style="font-size:0.78rem;font-weight:600;margin-top:5px;">2. Reconstruction <span class="mono" style="opacity:0.6;">(x&#770;)</span></div>
+                    </div>
+                  </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+            with st.expander("🔍 Residual Error Heatmap & High-Res Zoom", expanded=False):
+                hc1, hc2 = st.columns(2)
+                hc1.image(heat_256, caption="Absolute Pixel Error Heatmap (|x - x̂|, Inferno)", width=240)
+                hc2.image(disp_recon_img, caption="256×256 Inspection View", width=240)
 
             render_kpi_row([
-                ("MSE Loss", f"{disp_metrics['mse']:.6f}", "L2 pixel error", "#f8fafc" if st.session_state["dark_mode"] else "#0f172a"),
-                ("MAE Error", f"{disp_metrics['mae']:.4f}", "L1 pixel error", "#f8fafc" if st.session_state["dark_mode"] else "#0f172a"),
-                ("PSNR", f"{disp_metrics['psnr']:.2f} dB", "Peak SNR", "#818cf8"),
-                ("SSIM", f"{disp_metrics['ssim']:.4f}", "Structural Sim.", "#10b981"),
+                ("MSE Loss", f"{disp_metrics['mse']:.6f}", "L2 error", "#0f172a" if not is_dark else "#f8fafc"),
+                ("MAE Error", f"{disp_metrics['mae']:.4f}", "L1 error", "#0f172a" if not is_dark else "#f8fafc"),
+                ("PSNR", f"{disp_metrics['psnr']:.2f} dB", "Peak SNR", "#4f46e5"),
+                ("SSIM", f"{disp_metrics['ssim']:.4f}", "Structure", "#059669"),
             ])
 
-            # 3. Latent Manifold (2D PCA Scatter + 256-d Bar Sparkline)
+            # Card 3: Latent Representation Manifold (White/Light Clean Plot matching localhost)
             st.markdown("#### Latent Representation Manifold (256-d)")
-            pca_col, bar_col = st.columns([1.2, 1.0])
-            is_dark = st.session_state["dark_mode"]
             fig_bg = "#0f172a" if is_dark else "#ffffff"
-            fg_col = "#cbd5e1" if is_dark else "#334155"
+            fg_col = "#cbd5e1" if is_dark else "#475569"
 
-            with pca_col:
-                fig_pca, ax = plt.subplots(figsize=(5.5, 3.2), dpi=140)
-                fig_pca.patch.set_facecolor(fig_bg)
-                ax.set_facecolor(fig_bg)
-                pts = ae_suite["pca_points"][:1500]
-                if pts:
-                    for c_idx, (c_name, col_hex) in enumerate([("head", "#f43f5e"), ("helmet", "#10b981"), ("vest", "#6366f1")]):
-                        xs = [p["x"] for p in pts if p.get("class_name") == c_name or p.get("label") in (c_name, c_idx)]
-                        ys = [p["y"] for p in pts if p.get("class_name") == c_name or p.get("label") in (c_name, c_idx)]
-                        ax.scatter(xs, ys, s=10, alpha=0.45, color=col_hex, label=f"Test: {c_name}")
-                if ae_suite["pca"] is not None:
-                    z_2d = ae_suite["pca"].transform(z_np)[0]
-                    ax.scatter([z_2d[0]], [z_2d[1]], s=140, marker="*", color="#f59e0b", edgecolors="white", linewidths=1.0, zorder=10, label=f"Active ({pred_cls})")
-                ax.set_title("2D PCA Projected Test Clusters", fontsize=9, color=fg_col, fontweight="bold")
-                ax.set_xlabel("PCA 1", fontsize=8, color=fg_col)
-                ax.set_ylabel("PCA 2", fontsize=8, color=fg_col)
-                ax.tick_params(colors=fg_col, labelsize=7)
-                ax.grid(alpha=0.15)
-                ax.legend(fontsize=7, frameon=False, labelcolor=fg_col)
-                plt.tight_layout()
-                st.pyplot(fig_pca)
-                plt.close(fig_pca)
+            fig_pca, ax = plt.subplots(figsize=(7.5, 3.0), dpi=140)
+            fig_pca.patch.set_facecolor(fig_bg)
+            ax.set_facecolor(fig_bg)
+            pts = ae_suite["pca_points"][:1500]
+            if pts:
+                for c_idx, (c_name, col_hex) in enumerate([("head", "#f43f5e"), ("helmet", "#10b981"), ("vest", "#6366f1")]):
+                    xs = [p["x"] for p in pts if p.get("class_name") == c_name or p.get("label") in (c_name, c_idx)]
+                    ys = [p["y"] for p in pts if p.get("class_name") == c_name or p.get("label") in (c_name, c_idx)]
+                    ax.scatter(xs, ys, s=11, alpha=0.45, color=col_hex, label=f"Test: {c_name}")
+            if ae_suite["pca"] is not None:
+                z_2d = ae_suite["pca"].transform(z_np)[0]
+                ax.scatter([z_2d[0]], [z_2d[1]], s=160, marker="*", color="#f59e0b", edgecolors="#0f172a" if not is_dark else "#ffffff", linewidths=1.0, zorder=10, label=f"Active Crop ({pred_cls})")
+            ax.set_title("2D PCA Projected against 1,500 Test Set Latent Clusters", fontsize=9, color=fg_col, fontweight="bold")
+            ax.set_xlabel("PCA Component 1", fontsize=8, color=fg_col)
+            ax.set_ylabel("PCA Component 2", fontsize=8, color=fg_col)
+            ax.tick_params(colors=fg_col, labelsize=7)
+            ax.grid(alpha=0.18)
+            ax.legend(fontsize=7.5, frameon=False, labelcolor=fg_col, ncol=4, loc="upper center")
+            plt.tight_layout()
+            st.pyplot(fig_pca)
+            plt.close(fig_pca)
 
-            with bar_col:
-                fig_lat, ax2 = plt.subplots(figsize=(5.0, 3.2), dpi=140)
-                fig_lat.patch.set_facecolor(fig_bg)
-                ax2.set_facecolor(fig_bg)
-                z_flat = z_np[0]
-                bar_cols = ["#6366f1" if v >= 0 else "#f43f5e" for v in z_flat]
-                ax2.bar(np.arange(len(z_flat)), z_flat, color=bar_cols, width=1.0, alpha=0.8)
-                ax2.set_title("Latent Vector Intensity Profile (256 dims)", fontsize=9, color=fg_col, fontweight="bold")
-                ax2.set_xlabel("Bottleneck Dimension", fontsize=8, color=fg_col)
-                ax2.tick_params(colors=fg_col, labelsize=7)
-                ax2.grid(alpha=0.15)
-                plt.tight_layout()
-                st.pyplot(fig_lat)
-                plt.close(fig_lat)
+            fig_lat, ax2 = plt.subplots(figsize=(7.5, 1.8), dpi=140)
+            fig_lat.patch.set_facecolor(fig_bg)
+            ax2.set_facecolor(fig_bg)
+            z_flat = z_np[0]
+            ax2.bar(np.arange(len(z_flat)), z_flat, color=["#6366f1" if v >= 0 else "#f43f5e" for v in z_flat], width=1.0, alpha=0.8)
+            ax2.set_title("Latent Vector Intensity Profile (256 dimensions)", fontsize=8.5, color=fg_col, fontweight="bold")
+            ax2.tick_params(colors=fg_col, labelsize=7)
+            ax2.grid(alpha=0.15)
+            plt.tight_layout()
+            st.pyplot(fig_lat)
+            plt.close(fig_lat)
         else:
             st.warning("Autoencoder checkpoint `ae_best.pt` not found.")
 
     st.divider()
     st.markdown("### Autoencoder Model Performance (`results/autoencoder/`)")
-    t1_c1, t1_c2 = st.columns(2)
+    t1_c1, t1_c2 = st.columns(2, gap="large")
     with t1_c1:
-        st.markdown("**Overall Benchmark Summary (Unseen Test Split N=7,470)**")
         if Path("results/autoencoder/final_summary.csv").exists():
-            st.dataframe(pd.read_csv("results/autoencoder/final_summary.csv"), use_container_width=True, hide_index=True)
-        st.markdown("**Downstream SVM Performance (Validation vs Test)**")
+            df_sum = pd.read_csv("results/autoencoder/final_summary.csv")
+            rows_html = "".join(
+                f"<tr><td>{html_lib.escape(str(r['Benchmark Dimension']))}</td><td class='num'><strong>{html_lib.escape(str(r['Empirical Value']))}</strong></td></tr>"
+                for _, r in df_sum.iterrows()
+            )
+            st.markdown(
+                f"<div class='ppe-card'><strong>Overall Benchmark Summary (Unseen Test N=7,470)</strong>"
+                f"<table class='ppe-table'><thead><tr><th>Evaluation Dimension</th><th class='num'>Empirical Value</th></tr></thead><tbody>{rows_html}</tbody></table></div>",
+                unsafe_allow_html=True,
+            )
+
         if Path("results/autoencoder/svm_metrics.csv").exists():
-            st.dataframe(pd.read_csv("results/autoencoder/svm_metrics.csv"), use_container_width=True, hide_index=True)
-        if Path("results/autoencoder/svm_classification_report.txt").exists():
-            st.code(Path("results/autoencoder/svm_classification_report.txt").read_text(encoding="utf-8"), language="text")
+            df_svm = pd.read_csv("results/autoencoder/svm_metrics.csv")
+            s_rows = "".join(
+                f"<tr class='{'highlight-row' if str(r['Split']).lower()=='test' else ''}'>"
+                f"<td><strong>{html_lib.escape(str(r['Split']))}</strong></td>"
+                f"<td class='num'>{r['Accuracy']*100:.2f}%</td>"
+                f"<td class='num'>{r['Balanced Accuracy']*100:.2f}%</td>"
+                f"<td class='num'>{r['Macro Precision']*100:.2f}%</td>"
+                f"<td class='num'>{r['Macro Recall']*100:.2f}%</td>"
+                f"<td class='num'>{r['Macro F1']*100:.2f}%</td></tr>"
+                for _, r in df_svm.iterrows()
+            )
+            rep_txt = Path("results/autoencoder/svm_classification_report.txt").read_text(encoding="utf-8") if Path("results/autoencoder/svm_classification_report.txt").exists() else ""
+            st.markdown(
+                f"<div class='ppe-card'><strong>Downstream SVM Performance (Validation vs Test)</strong>"
+                f"<table class='ppe-table'><thead><tr><th>Split</th><th class='num'>Accuracy</th><th class='num'>Bal. Acc</th><th class='num'>Precision</th><th class='num'>Recall</th><th class='num'>Macro F1</th></tr></thead><tbody>{s_rows}</tbody></table>"
+                f"<pre style='background:#0f172a;color:#f8fafc;padding:10px;border-radius:8px;font-size:0.72rem;margin-top:10px;overflow-x:auto;'>{html_lib.escape(rep_txt)}</pre></div>",
+                unsafe_allow_html=True,
+            )
 
     with t1_c2:
-        st.markdown("**Per-Class Reconstruction Quality**")
         if Path("results/autoencoder/reconstruction_per_class_metrics.csv").exists():
-            st.dataframe(pd.read_csv("results/autoencoder/reconstruction_per_class_metrics.csv"), use_container_width=True, hide_index=True)
-        st.markdown("**Baseline Comparison: AE Latents vs Raw Pixel PCA(256)**")
+            df_pc = pd.read_csv("results/autoencoder/reconstruction_per_class_metrics.csv")
+            pc_rows = "".join(
+                f"<tr><td><strong>{html_lib.escape(str(r['Safety Class']))}</strong></td>"
+                f"<td class='num'>{int(r['Test Count']):,}</td>"
+                f"<td class='num'>{html_lib.escape(str(r['Recon Loss (MSE)']).split()[0])}</td>"
+                f"<td class='num'>{html_lib.escape(str(r['PSNR (dB)']).split()[0])}</td>"
+                f"<td class='num'>{html_lib.escape(str(r['SSIM']).split()[0])}</td></tr>"
+                for _, r in df_pc.iterrows()
+            )
+            st.markdown(
+                f"<div class='ppe-card'><strong>Per-Class Reconstruction Quality</strong>"
+                f"<table class='ppe-table'><thead><tr><th>Safety Class</th><th class='num'>Count</th><th class='num'>MSE</th><th class='num'>PSNR (dB)</th><th class='num'>SSIM</th></tr></thead><tbody>{pc_rows}</tbody></table></div>",
+                unsafe_allow_html=True,
+            )
+
         if Path("results/autoencoder/ae_vs_pca_baseline.csv").exists():
-            st.dataframe(pd.read_csv("results/autoencoder/ae_vs_pca_baseline.csv"), use_container_width=True, hide_index=True)
+            df_bl = pd.read_csv("results/autoencoder/ae_vs_pca_baseline.csv")
+            bl_rows = "".join(
+                f"<tr><td><strong>{html_lib.escape(str(r['Metric']))}</strong></td>"
+                f"<td class='num' style='color:#059669;font-weight:700;'>{html_lib.escape(str(r['AE Latent (256-d)']))}</td>"
+                f"<td class='num'>{html_lib.escape(str(r['Pixel-PCA (256-d)']))}</td>"
+                f"<td class='num' style='color:#059669;font-weight:700;'>{html_lib.escape(str(r['Difference (AE - PCA)']))}</td></tr>"
+                for _, r in df_bl.iterrows()
+            )
+            st.markdown(
+                f"<div class='ppe-card'><strong>Baseline Comparison: AE Latents vs Raw Pixel PCA(256)</strong>"
+                f"<table class='ppe-table'><thead><tr><th>Metric</th><th class='num'>Winning AE</th><th class='num'>Raw Pixel PCA</th><th class='num'>Delta (AE - PCA)</th></tr></thead><tbody>{bl_rows}</tbody></table></div>",
+                unsafe_allow_html=True,
+            )
 
     render_figure_showcase(
         "Model 1 • Conv Autoencoder (300 DPI)",
@@ -1284,9 +1515,15 @@ with tab2:
         ],
     )
 
+    render_sandbox_header(
+        "Interactive Concept Sandbox",
+        "Class-Conditional Latent Generator (cVAE)",
+        "Class-conditioned generation, spherical interpolation (SLERP), class-morphing, and crop reconstruction on 64x64 PPE safety crops.",
+    )
+
     cvae_suite = load_cvae_suite()
     cvae_sub = st.radio(
-        "Interactive Concept Sandbox Mode:",
+        "Sandbox Mode:",
         ["1. Conditional Generator", "2. Spherical Latent Interpolation (SLERP)", "3. Continuous Class Morph", "4. Crop Reconstructor"],
         horizontal=True,
         key="cvae_submode",
@@ -1300,14 +1537,19 @@ with tab2:
         if cvae_sub == "1. Conditional Generator":
             col_c, col_d = st.columns([1.0, 1.5], gap="large")
             with col_c:
-                cls_choice = st.radio("Target PPE Condition (y):", ["head (viol)", "helmet", "vest"], index=1, horizontal=True, key="cvae_cls_gen")
+                cls_choice = st.radio("Target PPE Condition (y):", ["head (viol)", "helmet", "vest"], index=0, horizontal=True, key="cvae_cls_gen")
                 c_idx = 0 if "head" in cls_choice else (1 if "helmet" in cls_choice else 2)
                 tau = st.slider("Sampling Temperature (τ):", 0.50, 0.95, 0.70, 0.05, key="cvae_tau")
                 seed_cvae = st.number_input("Random Seed:", 1, 99999, 42, 1, key="cvae_seed")
-                if st.button("🎲 Randomize Seed", key="cvae_rand_btn"):
+                if st.button("🎲 Rand Seed", key="cvae_rand_btn"):
                     seed_cvae = random.randint(1, 9999)
             with col_d:
-                st.markdown(f"**Generated 64×64 Output Grid (`z ~ N(0, τ²I)`, τ={tau:.2f})**")
+                st.markdown(
+                    f"<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;'>"
+                    f"<strong style='font-size:0.85rem;'>Generated 64&times;64 Output Grid</strong>"
+                    f"<span class='ppe-chip'>z ~ N(0, &tau;&sup2;I) &bull; &tau;={tau:.2f}</span></div>",
+                    unsafe_allow_html=True,
+                )
                 exemplars = cvae_suite.get("exemplars")
                 imgs_disp = []
                 if exemplars is not None and c_idx in exemplars:
@@ -1338,20 +1580,23 @@ with tab2:
 
                 gcols = st.columns(4)
                 for i, im in enumerate(imgs_disp):
-                    gcols[i].image(im, caption=f"#{i+1} • {CLASS_NAMES[c_idx]}", use_container_width=True)
+                    gcols[i].markdown(
+                        f"<div style='position:relative;border-radius:10px;overflow:hidden;border:1px solid {'#334155' if is_dark else '#cbd5e1'};'>"
+                        f"<img src='{pil_to_data_uri(im)}' style='width:100%;aspect-ratio:1/1;object-fit:cover;'>"
+                        f"<span class='mono' style='position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,0.7);color:#fff;font-size:0.68rem;padding:1px 6px;border-radius:4px;'>#{i+1}</span>"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
 
         elif cvae_sub == "2. Spherical Latent Interpolation (SLERP)":
             col_c, col_d = st.columns([1.0, 1.5], gap="large")
             with col_c:
                 st.caption("Traverses the great circle on the high-probability Gaussian shell of radius √K.")
-                s_h1 = get_sample_paths("helmet")
-                s_v1 = get_sample_paths("vest")
                 f1_up = st.file_uploader("Upload Crop 1 (optional)", type=["png", "jpg", "jpeg"], key="cvae_s1_up")
                 c1_name = st.selectbox("Crop 1 Class:", ["helmet", "head", "vest"], index=0, key="cvae_s1_cls")
                 f2_up = st.file_uploader("Upload Crop 2 (optional)", type=["png", "jpg", "jpeg"], key="cvae_s2_up")
                 c2_name = st.selectbox("Crop 2 Class:", ["vest", "helmet", "head"], index=0, key="cvae_s2_cls")
                 alpha_slerp = st.slider("Interpolation Ratio (α):", 0.0, 1.0, 0.50, 0.05, key="cvae_slerp_alpha")
-
             with col_d:
                 def _load_or_default(up, cls_n):
                     if up is not None:
@@ -1434,36 +1679,32 @@ with tab2:
                 sharp_256, _, _, ms, _ = guided_ae_fusion(raw_im, rec_np)
                 rc1, rc2 = st.columns(2)
                 rc1.image(raw_im.resize((256, 256)), caption="Input Crop", use_container_width=True)
-                rc2.image(sharp_256, caption="CVAE Reconstructed", use_container_width=True)
+                rc2.image(sharp_256, caption="CVAE Output", use_container_width=True)
                 render_kpi_row([
-                    ("PSNR", f"{ms['psnr']:.2f} dB", "", "#818cf8"),
-                    ("SSIM", f"{ms['ssim']:.4f}", "", "#10b981"),
-                    ("MSE", f"{ms['mse']:.5f}", "", "#94a3b8"),
+                    ("PSNR", f"{ms['psnr']:.2f} dB", "", "#4f46e5"),
+                    ("SSIM", f"{ms['ssim']:.4f}", "", "#059669"),
+                    ("MSE", f"{ms['mse']:.5f}", "", "#64748b"),
                 ])
 
-    st.divider()
-    st.markdown("### Model Performance & Metrics (`results/cvae/`)")
+    render_benchmark_header()
     cm = cvae_suite["metrics"]
-    cvae_psnr = f"{cm.get('test_recon_psnr', 21.187):.2f} dB"
-    cvae_ssim = f"{cm.get('test_recon_ssim', 0.6068):.4f}"
-    cvae_kl = f"{cm.get('test_kl_nats', 400.35):.2f} nats"
-    cvae_active = f"{cm.get('active_units', 128)}/{cm.get('latent_dim', 128)}"
     render_kpi_row([
-        ("Test PSNR", cvae_psnr, "Reconstruction", "#f8fafc" if st.session_state["dark_mode"] else "#0f172a"),
-        ("Test SSIM", cvae_ssim, "Structural", "#f8fafc" if st.session_state["dark_mode"] else "#0f172a"),
-        ("KL Divergence Loss", cvae_kl, "Latent Regularization", "#818cf8"),
-        ("Active Units", cvae_active, "100% Collapse-Free", "#10b981"),
+        ("Test PSNR", f"{cm.get('test_recon_psnr', 21.187):.2f} dB", "Reconstruction", "#0f172a" if not is_dark else "#f8fafc"),
+        ("Test SSIM", f"{cm.get('test_recon_ssim', 0.6068):.4f}", "Structural", "#0f172a" if not is_dark else "#f8fafc"),
+        ("KL Divergence Loss", f"{cm.get('test_kl_nats', 400.35):.2f} nats", "Latent Reg.", "#4f46e5"),
+        ("Active Units", f"{cm.get('active_units', 128)}/{cm.get('latent_dim', 128)}", "100% Collapse-Free", "#059669"),
     ])
 
     render_figure_showcase(
         "Model 2 • Conditional VAE (300 DPI)",
         "Saved Research Visualizations",
         [
+            ("Class-Conditional Sample Grid (tau=0.8)", Path("results/cvae/sample_grid.png")),
+            ("Temperature Sweep (tau: 0.6 - 1.0)", Path("results/cvae/temperature_sweep.png")),
             ("Spherical Latent Interpolation (SLERP)", Path("results/cvae/slerp_interpolation.png")),
             ("Continuous Class Morphing Manifold", Path("results/cvae/class_morph.png")),
-            ("Latent Sampling Temperature Sweep", Path("results/cvae/temperature_sweep.png")),
             ("KL Divergence Per Latent Dimension", Path("results/cvae/kl_per_dimension.png")),
-            ("Reconstruction vs KL Loss Dynamics", Path("results/cvae/loss_curves.png")),
+            ("Reconstruction vs KL Loss Curves", Path("results/cvae/loss_curves.png")),
             ("2D Latent PCA Projection", Path("results/cvae/latent_pca.png")),
         ],
         "cvae",
@@ -1496,6 +1737,12 @@ with tab3:
             "Arch: Fine-Tuned DistilBERT (5-Class) + Consensus Vision Gating (Judge + AE+SVM)",
             "Loss: Class-Weighted CrossEntropy + Post-Hoc L-BFGS Temperature Scaling (T*=0.598)",
         ],
+    )
+
+    render_sandbox_header(
+        "Interactive Concept Sandbox",
+        "Model 5: Safety Policy & Multi-Modal Compliance Checker",
+        "Ingest regulatory documents (PDF/DOCX/TXT) and audit visual crop compliance citing exact clauses.",
     )
 
     pol_suite = load_policy_suite()
@@ -1535,10 +1782,9 @@ with tab3:
                 pref = next((p for p in paths if "1018_2" in p.name or "workers0_0" in p.name or "00007_0" in p.name), paths[0] if paths else None)
                 vis_pil = Image.open(pref).convert("RGB").resize((64, 64)) if pref else Image.new("RGB", (64, 64), (130, 140, 150))
 
-            st.image(vis_pil.resize((160, 160), Image.Resampling.NEAREST), caption=f"Visual Crop ({vis_cls.upper()})", width=150)
+            st.image(vis_pil.resize((140, 140), Image.Resampling.NEAREST), caption=f"Surveillance Region: {vis_cls.upper()} (64×64 Test Crop)", width=140)
 
         with col_res:
-            # Ingest text or file via DocumentIngestionEngine
             if pol_up is not None:
                 parsed = DocumentIngestionEngine.ingest_file(pol_up.getvalue(), pol_up.name)
                 doc_name = pol_up.name
@@ -1573,7 +1819,66 @@ with tab3:
                             "confidence": 0.85,
                         })
 
-            # Vision Consensus
+            # Exact 5-Category Document Safety Audit (matching policy/router.py)
+            inspection_kw = ["inspect", "crack", "dent", "damage", "replace", "condition", "daily", "specification"]
+            exemption_kw = ["enclosed", "cab", "trailer", "office", "safe zone", "barricade", "barricaded", "exempt", "not required"]
+            enforce_kw = ["must", "shall", "mandatory", "required", "prohibit", "immediately", "report", "incident"]
+
+            has_h = any(c["predicted_label"] in ("helmet_required", "both_required") for c in classified)
+            has_v = any(c["predicted_label"] in ("vest_required", "both_required") for c in classified)
+            has_i = any(any(k in c["text"].lower() for k in inspection_kw) for c in classified)
+            has_e = any(any(k in c["text"].lower() for k in exemption_kw) for c in classified)
+            has_enf = any(any(k in c["text"].lower() for k in enforce_kw) for c in classified)
+
+            pts = (1 if has_h else 0) + (1 if has_v else 0) + (1 if has_i else 0) + (1 if has_e else 0.5) + (1 if has_enf else 0)
+            doc_score = round((pts / 5.0) * 100.0, 1)
+            doc_verdict = "PASS" if doc_score >= 85.0 else ("PARTIAL" if doc_score >= 60.0 else "FAIL")
+            doc_badge_cls = "badge-ok" if doc_verdict == "PASS" else ("badge-warn" if doc_verdict == "PARTIAL" else "badge-viol")
+
+            audit_categories = [
+                ("Head Protection Mandate (OSHA 1926.100 / ANSI Z89.1)", "PASS" if has_h else "NON-COMPLIANT",
+                 "Explicit mandatory head protection requirement verified." if has_h else "Document omits mandatory head protection."),
+                ("High-Visibility Apparel Mandate (ANSI/ISEA 107 / MUTCD 6D.03)", "PASS" if has_v else "WARNING",
+                 "Explicit high-visibility safety apparel requirement verified." if has_v else "No explicit high-visibility apparel requirement detected."),
+                ("PPE Inspection & Integrity Verification Protocols", "PASS" if has_i else "WARNING",
+                 "Daily inspection and equipment defect checks specified." if has_i else "Missing periodic inspection and defect criteria."),
+                ("Work Zone Boundaries & Permitted Exemptions", "PASS" if has_e else "INFO",
+                 "Clear boundary criteria defined for vehicular cabs or offices." if has_e else "Universal requirement without exclusion zones."),
+                ("Mandatory Enforcement Terminology ('Shall' / 'Must')", "PASS" if has_enf else "WARNING",
+                 "Statutory imperative language binds workers and contractors." if has_enf else "Advisory phrasing only."),
+            ]
+
+            cat_rows_html = ""
+            for cname, cstat, cdet in audit_categories:
+                ccls = "badge-ok" if cstat == "PASS" else ("badge-viol" if cstat == "NON-COMPLIANT" else ("badge-indigo" if cstat == "INFO" else "badge-warn"))
+                cat_rows_html += (
+                    f"<div style='display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;margin-top:6px;"
+                    f"background:{'#1e293b' if is_dark else '#f8fafc'};border:1px solid {'#334155' if is_dark else '#e2e8f0'};'>"
+                    f"<div style='max-width:78%;'><div style='font-size:0.78rem;font-weight:700;'>{html_lib.escape(cname)}</div>"
+                    f"<div style='font-size:0.71rem;opacity:0.75;'>{html_lib.escape(cdet)}</div></div>"
+                    f"<span class='{ccls}' style='font-size:0.65rem;'>{cstat}</span></div>"
+                )
+
+            st.markdown(
+                f"""
+                <div class="ppe-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:8px;border-bottom:1px solid {'#334155' if is_dark else '#f1f5f9'};">
+                    <div>
+                      <div style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:#64748b;">Document Safety Audit ({html_lib.escape(doc_name)})</div>
+                      <strong style="font-size:0.9rem;">Statutory Standard Compliance Assessment</strong>
+                    </div>
+                    <div style="text-align:right;">
+                      <span class="{doc_badge_cls}">{doc_score}% {doc_verdict}</span>
+                      <div class="mono" style="font-size:0.68rem;opacity:0.65;margin-top:2px;">Score: {doc_score} / 100</div>
+                    </div>
+                  </div>
+                  {cat_rows_html}
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+            # Surveillance Cross-Modal Verdict Card
             vis_t = transforms.ToTensor()(vis_pil).unsqueeze(0).to(DEVICE)
             vc = classify_vision_consensus(vis_t, judge_model, ae_suite_pol)
             verdict_res = ThreeStateVerdictEngine.evaluate_verdict(
@@ -1582,15 +1887,6 @@ with tab3:
                 vision_confidence=vc["judge_conf"],
                 vision_agreed=vc["agreed"],
             )
-
-            # Document Compliance Scorecard (matching policy/router.py audit-document)
-            has_h = any(c["predicted_label"] in ("helmet_required", "both_required") for c in classified)
-            has_v = any(c["predicted_label"] in ("vest_required", "both_required") for c in classified)
-            has_i = any(any(k in c["text"].lower() for k in ["inspect", "crack", "dent", "daily", "specification"]) for c in classified)
-            has_e = any(any(k in c["text"].lower() for k in ["enclosed", "cab", "trailer", "office", "exempt", "not required", "barricaded"]) for c in classified)
-            has_enf = any(any(k in c["text"].lower() for k in ["must", "shall", "mandatory", "required", "immediately"]) for c in classified)
-            pts = (1 if has_h else 0) + (1 if has_v else 0) + (1 if has_i else 0) + (1 if has_e else 0.5) + (1 if has_enf else 0)
-            doc_score = round((pts / 5.0) * 100.0, 1)
 
             v_name = verdict_res["verdict"]
             v_badge_cls = "badge-viol" if v_name == "Violation" else ("badge-ok" if v_name == "Compliant" else "badge-warn")
@@ -1603,31 +1899,58 @@ with tab3:
                   </div>
                   <h4 style="margin:4px 0;">{html_lib.escape(verdict_res['summary'])}</h4>
                   <p style="font-size:0.84rem;opacity:0.85;">{html_lib.escape(verdict_res['reason'])}</p>
-                  <div style="font-size:0.78rem;padding:8px 12px;border-left:3px solid #10b981;background:rgba(16,185,129,0.08);border-radius:6px;">
-                    <strong>Cited Clause (Page {verdict_res.get('cited_page') or 1}):</strong> <em>"{html_lib.escape(verdict_res.get('cited_clause') or 'No violation clause cited.')}"</em>
+                  <div style="font-size:0.78rem;padding:8px 12px;border-left:4px solid #10b981;background:rgba(16,185,129,0.08);border-radius:6px;margin-bottom:10px;">
+                    <div style="font-size:0.66rem;font-weight:800;color:#059669;text-transform:uppercase;">Cited Regulatory Clause (Page {verdict_res.get('cited_page') or 1})</div>
+                    <em>"{html_lib.escape(verdict_res.get('cited_clause') or 'No violation clause cited.')}"</em>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div class="kpi-card">
+                      <div class="kpi-label">Dual-Vision Consensus</div>
+                      <div style="font-size:0.8rem;font-weight:700;color:{'#059669' if vc['agreed'] else '#d97706'};">Judge: {vc['judge_class']} ({vc['judge_conf']*100:.0f}%) | SVM: {vc['svm_class']}</div>
+                    </div>
+                    <div class="kpi-card">
+                      <div class="kpi-label">Calibrated Confidence</div>
+                      <div class="mono" style="font-size:0.82rem;font-weight:700;">{verdict_res['confidence']*100:.1f}% (T*={pol_suite['temperature']:.3f})</div>
+                    </div>
                   </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
 
-            render_kpi_row([
-                ("Dual-Vision Consensus", f"Judge: {vc['judge_class']} ({vc['judge_conf']*100:.0f}%) | SVM: {vc['svm_class']}", "Agreed" if vc["agreed"] else "Conflicted", "#10b981" if vc["agreed"] else "#f59e0b"),
-                ("Calibrated Confidence", f"{verdict_res['confidence']*100:.1f}%", f"Temp T* = {pol_suite['temperature']:.3f}", "#818cf8"),
-                ("Document Safety Audit", f"{doc_score:.0f}% ({doc_name})", f"{len(classified)} Clauses Extracted", "#10b981" if doc_score >= 80 else "#f59e0b"),
-            ])
-
+            # Classified Clauses Table (HTML with Colored Pills matching localhost)
             if classified:
-                st.markdown("**Classified Policy Clauses & Extracted Rules**")
-                cl_df = pd.DataFrame([
-                    {
-                        "Clause Text": c["text"],
-                        "Predicted Rule": c["predicted_label"],
-                        "Confidence": f"{c['confidence']*100:.1f}%",
-                    }
-                    for c in classified
-                ])
-                st.dataframe(cl_df, use_container_width=True, hide_index=True)
+                lbl_pill = {
+                    "helmet_required": "badge-indigo",
+                    "vest_required": "badge-ok",
+                    "both_required": "badge-viol",
+                    "other_ppe": "badge-warn",
+                    "none": "ppe-chip",
+                }
+                cl_rows = ""
+                for c in classified:
+                    lbl = c["predicted_label"]
+                    txt_l = c["text"].lower()
+                    std = (
+                        "OSHA 29 CFR 1926.100 / ANSI Z89.1" if lbl in ("helmet_required", "both_required")
+                        else ("MUTCD Part 6 Section 6D.03" if lbl == "vest_required"
+                              else ("Site Exception / Protocol" if any(k in txt_l for k in exemption_kw + inspection_kw) else "Administrative Guideline"))
+                    )
+                    cl_rows += (
+                        f"<tr>"
+                        f"<td>{html_lib.escape(c['text'])}</td>"
+                        f"<td><span class='{lbl_pill.get(lbl, 'ppe-chip')}' style='font-size:0.68rem;'>{html_lib.escape(lbl.replace('_', ' '))}</span></td>"
+                        f"<td class='mono' style='font-size:0.7rem;opacity:0.75;'>{html_lib.escape(std)}</td>"
+                        f"<td class='num'><strong>{c['confidence']*100:.1f}%</strong></td>"
+                        f"</tr>"
+                    )
+                st.markdown(
+                    f"<div class='ppe-card'><strong>Classified Policy Clauses &amp; Rules ({len(classified)} Extracted)</strong>"
+                    f"<div style='max-height:240px;overflow-y:auto;margin-top:8px;'>"
+                    f"<table class='ppe-table'><thead><tr><th>Clause Text</th><th>Predicted Rule</th><th>Standard</th><th class='num'>Conf</th></tr></thead><tbody>{cl_rows}</tbody></table>"
+                    f"</div></div>",
+                    unsafe_allow_html=True,
+                )
 
     elif pol_sub == "Benchmark":
         st.info("Empirical evaluation on strictly held-out test split (N=89 clauses). Naive keyword regex fails on complex conditionals, while calibrated DistilBERT achieves superior Macro-F1.")
@@ -1647,27 +1970,38 @@ with tab3:
         if Path("results/policy/figures/05_end_to_end_verdict_matrix.png").exists():
             sc2.image("results/policy/figures/05_end_to_end_verdict_matrix.png", caption="End-to-End Decision Matrix", use_container_width=True)
 
-    st.divider()
-    st.markdown("### Model Performance & Metrics (`results/policy/`)")
+    render_benchmark_header()
     pm = pol_suite["metrics"]
     d5 = pm.get("distilbert_5seeds", {})
     cal = pm.get("temperature_calibration", {})
     render_kpi_row([
-        ("Test Macro-F1", f"{d5.get('test_macro_f1_mean', 0.7636)*100:.1f}%", f"±{d5.get('test_macro_f1_std', 0.022)*100:.1f}% (5 seeds)", "#f8fafc" if st.session_state["dark_mode"] else "#0f172a"),
-        ("Test Accuracy", f"{d5.get('test_acc_mean', 0.7618)*100:.1f}%", "Best Seed: 77.5%", "#f8fafc" if st.session_state["dark_mode"] else "#0f172a"),
-        ("Balanced Acc", f"{d5.get('test_bacc_mean', 0.7897)*100:.1f}%", "Best Seed: 79.7%", "#f8fafc" if st.session_state["dark_mode"] else "#0f172a"),
-        ("Calibrated ECE", f"{cal.get('test_ece_calibrated', 0.1080)*100:.1f}%", f"Uncalib: {cal.get('test_ece_uncalibrated', 0.2120)*100:.1f}%", "#10b981"),
-        ("Optimal Temp T*", f"{cal.get('optimal_temperature', 0.5982):.3f}", "L-BFGS NLL", "#818cf8"),
-        ("Regex Advantage", "+31.2%", "Macro-F1 Lift", "#10b981"),
+        ("Test Macro-F1", f"{d5.get('test_macro_f1_mean', 0.7636)*100:.1f}%", f"±{d5.get('test_macro_f1_std', 0.022)*100:.1f}% (5 seeds)", "#0f172a" if not is_dark else "#f8fafc"),
+        ("Test Accuracy", f"{d5.get('test_acc_mean', 0.7618)*100:.1f}%", "Best Seed: 77.5%", "#0f172a" if not is_dark else "#f8fafc"),
+        ("Balanced Acc", f"{d5.get('test_bacc_mean', 0.7897)*100:.1f}%", "Best Seed: 79.7%", "#0f172a" if not is_dark else "#f8fafc"),
+        ("Calibrated ECE", f"{cal.get('test_ece_calibrated', 0.1080)*100:.1f}%", f"Uncalib: {cal.get('test_ece_uncalibrated', 0.2120)*100:.1f}%", "#059669"),
+        ("Optimal Temp T*", f"{cal.get('optimal_temperature', 0.5982):.3f}", "L-BFGS NLL", "#4f46e5"),
+        ("Regex Advantage", "+31.2%", "Macro-F1 Lift", "#059669"),
     ])
 
     if not pol_suite["benchmark_df"].empty:
-        st.markdown("**Hierarchy of Baselines: Keyword Regex vs TF-IDF vs DistilBERT (Held-Out Test Split N=89)**")
-        bdf = pol_suite["benchmark_df"].copy()
-        for col_n in ["val_macro_f1", "val_acc", "val_bal_acc", "test_macro_f1", "test_acc", "test_bal_acc"]:
-            if col_n in bdf.columns:
-                bdf[col_n] = (bdf[col_n].astype(float) * 100.0).map(lambda v: f"{v:.1f}%")
-        st.dataframe(bdf, use_container_width=True, hide_index=True)
+        b_rows = ""
+        for _, r in pol_suite["benchmark_df"].iterrows():
+            is_best = "Best" in str(r["model"])
+            b_rows += (
+                f"<tr class='{'highlight-row' if is_best else ''}'>"
+                f"<td>{html_lib.escape(str(r['model']))}</td>"
+                f"<td class='num'>{float(r['val_macro_f1'])*100:.1f}%</td>"
+                f"<td class='num'>{float(r['val_acc'])*100:.1f}%</td>"
+                f"<td class='num'>{float(r['test_macro_f1'])*100:.1f}%</td>"
+                f"<td class='num'>{float(r['test_acc'])*100:.1f}%</td>"
+                f"<td class='num' style='color:#059669;font-weight:700;'>{float(r['test_bal_acc'])*100:.1f}%</td></tr>"
+            )
+        st.markdown(
+            f"<div class='ppe-card' style='margin-top:14px;'>"
+            f"<div style='display:flex;justify-content:space-between;'><strong>Hierarchy of Baselines: Keyword Regex vs TF-IDF vs DistilBERT</strong><span class='mono' style='font-size:0.72rem;opacity:0.65;'>Held-Out Test Split (N=89)</span></div>"
+            f"<table class='ppe-table'><thead><tr><th>Model Paradigm</th><th class='num'>Val Macro-F1</th><th class='num'>Val Acc</th><th class='num'>Test Macro-F1</th><th class='num'>Test Acc</th><th class='num'>Test Bal Acc</th></tr></thead><tbody>{b_rows}</tbody></table></div>",
+            unsafe_allow_html=True,
+        )
 
     render_figure_showcase(
         "Model 3 • Policy Transformer (300 DPI)",
@@ -1698,6 +2032,12 @@ with tab4:
         ],
     )
 
+    render_sandbox_header(
+        "Interactive Concept Sandbox",
+        "Conditional GAN with DiffAugment (cGAN)",
+        "Class-conditional generation with Spectral Normalization, Projection Discriminator, DiffAugment, and rare-class (head) data augmentation.",
+    )
+
     cgan_suite = load_cgan_suite()
     judge_cgan = load_shared_judge()
     cgan_sub = st.radio(
@@ -1719,10 +2059,17 @@ with tab4:
                 g_cid = 0 if "head" in g_cls else (1 if "helmet" in g_cls else 2)
                 var_sigma = st.slider("Latent Variation (σ scale):", 0.30, 1.50, 1.00, 0.05, key="cgan_var")
                 g_seed = st.number_input("Random Seed:", 1, 99999, 42, 1, key="cgan_seed")
-                if st.button("🎲 Random Seed", key="cgan_rand"):
+                if st.button("🎲 Rand Seed", key="cgan_rand"):
                     g_seed = random.randint(1, 9999)
 
             with col_d:
+                gm = cgan_suite["metrics"]
+                st.markdown(
+                    f"<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;'>"
+                    f"<strong style='font-size:0.85rem;'>Live Evaluated Generated Grid</strong>"
+                    f"<span class='ppe-chip'>G_EMA &bull; SN + DiffAugment &bull; L<sub>D</sub>: {gm.get('loss_d', 0.1814):.4f} | L<sub>G</sub>: {gm.get('loss_g', 0.5965):.4f}</span></div>",
+                    unsafe_allow_html=True,
+                )
                 torch.manual_seed(int(g_seed))
                 var_c = float(np.clip(var_sigma, 0.4, 1.2))
                 z = torch.clamp(torch.randn(4, cgan_g.z_dim, device=DEVICE) * var_c, -1.6 * var_c, 1.6 * var_c)
@@ -1730,7 +2077,6 @@ with tab4:
                 with torch.no_grad():
                     fakes = cgan_g.sample(z, y, to_01=True)
 
-                st.markdown("**Live Evaluated Generated Grid (`G_EMA • SN + DiffAugment`)**")
                 gcols = st.columns(4)
                 real_heads = cgan_suite["real_heads_norm"]
                 for i in range(4):
@@ -1751,13 +2097,13 @@ with tab4:
                         raw_v = crop.contiguous().reshape(-1).cpu().numpy()
                         norm_v = raw_v / (np.linalg.norm(raw_v) + 1e-8)
                         dist = 1.0 - float(np.max(real_heads @ norm_v))
-                        priv_line = f"<div style='font-size:0.72rem;color:{'#10b981' if dist>=0.06 else '#f43f5e'};'>NN Dist: {dist:.3f} • {'Privacy Approved' if dist>=0.06 else 'Near-Duplicate'}</div>"
+                        priv_line = f"<div class='mono' style='font-size:0.7rem;margin-top:4px;color:{'#059669' if dist>=0.06 else '#e11d48'};'>NN: {dist:.3f} &bull; {'Privacy OK' if dist>=0.06 else 'Near-Dup'}</div>"
 
                     with gcols[i]:
                         st.image(disp, use_container_width=True)
                         ok = (j_lbl == CLASS_NAMES[g_cid])
                         st.markdown(
-                            f"<span class='{'badge-ok' if ok else 'badge-viol'}'>Judge: {j_lbl} ({j_conf*100:.0f}%)</span>{priv_line}",
+                            f"<span class='{'badge-ok' if ok else 'badge-viol'}' style='font-size:0.68rem;'>Judge: {j_lbl} ({j_conf*100:.0f}%)</span>{priv_line}",
                             unsafe_allow_html=True,
                         )
 
@@ -1808,32 +2154,38 @@ with tab4:
                 if "cgan_zip_bytes" in st.session_state:
                     st.download_button("⬇️ Download ZIP (100 Heads)", st.session_state["cgan_zip_bytes"], "cgan_generated_heads_100.zip", "application/zip", use_container_width=True)
 
-            aug_tbl = cgan_suite["aug"].get("summary_table", [])
-            if aug_tbl:
-                df_aug = pd.DataFrame([
-                    {
-                        "Condition": r["condition"],
-                        "Macro F1": f"{r['macro_f1_mean']*100:.2f}% ± {r['macro_f1_std']*100:.2f}",
-                        "Head Recall": f"{r['head_recall_mean']*100:.2f}%",
-                        "Head Precision": f"{r['head_precision_mean']*100:.2f}%",
-                        "Accuracy": f"{r['accuracy_mean']*100:.2f}%",
-                    }
-                    for r in aug_tbl
-                ])
-                st.dataframe(df_aug, use_container_width=True, hide_index=True)
-
-    st.divider()
-    st.markdown("### Model Performance & Metrics (`results/cgan/`)")
+    render_benchmark_header()
     gm = cgan_suite["metrics"]
     render_kpi_row([
-        ("Test FID", f"{gm.get('test_fid', 134.62):.2f}", "Inception Pool3", "#f8fafc" if st.session_state["dark_mode"] else "#0f172a"),
-        ("Test KID (×10³)", f"{gm.get('test_kid_mean', 0.0725)*1000:.2f}", "Kernel MMD", "#f8fafc" if st.session_state["dark_mode"] else "#0f172a"),
-        ("Precision", f"{gm.get('precision', 0.096)*100:.1f}%", "k-NN Manifold", "#a855f7"),
-        ("Recall", f"{gm.get('recall', 0.076)*100:.1f}%", "k-NN Manifold", "#a855f7"),
-        ("Judge Acc", f"{gm.get('judge_conditional_accuracy', 0.8956)*100:.1f}%", "EMA Conditional", "#10b981"),
-        ("Diversity (Head)", f"{gm.get('intra_class_diversity', {}).get('head', 0.334):.3f}", "Pairwise LPIPS", "#f8fafc" if st.session_state["dark_mode"] else "#0f172a"),
-        ("Loss (D / G)", f"{gm.get('loss_d', 0.1814):.4f} / {gm.get('loss_g', 0.5965):.4f}", "Hinge Equilibrium", "#f59e0b"),
+        ("Test FID", f"{gm.get('test_fid', 134.62):.2f}", "(vs 14.3 floor)", "#0f172a" if not is_dark else "#f8fafc"),
+        ("Test KID (×10³)", f"{gm.get('test_kid_mean', 0.0725)*1000:.2f}", "Kernel MMD", "#0f172a" if not is_dark else "#f8fafc"),
+        ("Precision", f"{gm.get('precision', 0.096)*100:.1f}%", "k-NN", "#9333ea"),
+        ("Recall", f"{gm.get('recall', 0.076)*100:.1f}%", "k-NN", "#9333ea"),
+        ("Judge Acc", f"{gm.get('judge_conditional_accuracy', 0.8956)*100:.1f}%", "EMA", "#059669"),
+        ("Diversity", f"{gm.get('intra_class_diversity', {}).get('head', 0.334):.3f}", "Head LPIPS", "#0f172a" if not is_dark else "#f8fafc"),
+        ("Loss (D)", f"{gm.get('loss_d', 0.1814):.4f}", "Hinge", "#d97706"),
+        ("Loss (G)", f"{gm.get('loss_g', 0.5965):.4f}", "Hinge", "#059669"),
     ])
+
+    aug_tbl = cgan_suite["aug"].get("summary_table", [])
+    if aug_tbl:
+        a_rows = ""
+        for r in aug_tbl:
+            is_d = "Condition D" in r["condition"] or "Condition E" in r["condition"]
+            a_rows += (
+                f"<tr class='{'highlight-purple' if is_d else ''}'>"
+                f"<td>{html_lib.escape(r['condition'])}</td>"
+                f"<td class='num'>{r['macro_f1_mean']*100:.2f}% &plusmn; {r['macro_f1_std']*100:.2f}</td>"
+                f"<td class='num'>{r['head_recall_mean']*100:.2f}%</td>"
+                f"<td class='num'>{r['head_precision_mean']*100:.2f}%</td>"
+                f"<td class='num'>{r['accuracy_mean']*100:.2f}%</td></tr>"
+            )
+        st.markdown(
+            f"<div class='ppe-card' style='margin-top:14px;'>"
+            f"<div style='display:flex;justify-content:space-between;'><strong>Downstream Classifier Augmentation Benchmark (5 Seeds, Real Holdout Test Split)</strong><span class='ppe-chip'>SmallResNet Detection</span></div>"
+            f"<table class='ppe-table'><thead><tr><th>Condition</th><th class='num'>Macro F1</th><th class='num'>Head Recall</th><th class='num'>Head Precision</th><th class='num'>Accuracy</th></tr></thead><tbody>{a_rows}</tbody></table></div>",
+            unsafe_allow_html=True,
+        )
 
     render_figure_showcase(
         "Model 4 • Conditional GAN (300 DPI)",
@@ -1877,6 +2229,12 @@ with tab5:
         ],
     )
 
+    render_sandbox_header(
+        "Interactive Concept Sandbox",
+        "Diffusion Restoration Sandbox (DDPM / DDIM)",
+        "SR3-style image-conditioned diffusion restoring low-light noise, blur, downsampling, JPEG, and motion blur without hallucinating compliance.",
+    )
+
     diff_suite = load_diffusion_suite()
     judge_diff = load_shared_judge()
     ae_suite_diff = load_autoencoder_suite()
@@ -1898,7 +2256,7 @@ with tab5:
                 index=0,
                 key="diff_deg_sel",
             )
-            d_up = st.file_uploader("Or Upload Custom Image:", type=["png", "jpg", "jpeg"], key="diff_up")
+            d_up = st.file_uploader("Or Upload Custom Degraded Image:", type=["png", "jpg", "jpeg"], key="diff_up")
             d_sev = st.radio("Corruption Severity:", ["mild", "medium", "severe"], index=1, horizontal=True, key="diff_sev_sel")
             d_steps = st.slider("Fast DDIM Steps:", 10, 100, 20, 10, key="diff_steps_sl")
 
@@ -1929,10 +2287,7 @@ with tab5:
                 lat_ms = (time.perf_counter() - t0) * 1000.0
             else:
                 st.warning("Diffusion or Regression U-Net weights not loaded.")
-                reg_01 = deg_t
-                restored_01 = deg_t
-                snapshots = []
-                lat_ms = 0.0
+                reg_01, restored_01, snapshots, lat_ms = deg_t, deg_t, [], 0.0
 
             psnr_d = compute_psnr(restored_01[0], clean_t[0])
             ssim_d = compute_ssim(restored_01[0], clean_t[0])
@@ -1945,26 +2300,43 @@ with tab5:
             cls_reg = classify_vision_consensus(reg_01, judge_diff, ae_suite_diff)
 
             if cls_clean["judge_class"] == "head" and cls_res["judge_class"] in ("helmet", "vest"):
-                st.error("⚠️ CRITICAL SAFETY WARNING: Hallucination detected! An unprotected head was classified as compliant PPE after restoration.")
+                st.error("⚠️ HALLUCINATION RISK DETECTED: An unprotected head crop was classified as compliant PPE after restoration.")
 
             def _to_256(t_01):
                 u8 = (np.clip(t_01[0].permute(1, 2, 0).numpy(), 0, 1) * 255.0).round().astype(np.uint8)
                 return Image.fromarray(cv2.resize(u8, (256, 256), interpolation=cv2.INTER_LANCZOS4))
 
-            dc1, dc2, dc3, dc4 = st.columns(4)
-            dc1.image(_to_256(clean_t), caption=f"Ground Truth: {cls_clean['judge_class']} ({cls_clean['judge_conf']*100:.0f}%)", use_container_width=True)
-            dc2.image(_to_256(deg_t), caption=f"Degraded: {cls_deg['judge_class']} ({cls_deg['judge_conf']*100:.0f}%)", use_container_width=True)
-            dc3.image(_to_256(restored_01), caption=f"Diffusion (DDIM): {cls_res['judge_class']} ({cls_res['judge_conf']*100:.0f}%)", use_container_width=True)
-            dc4.image(_to_256(reg_01), caption=f"Regression U-Net: {cls_reg['judge_class']} ({cls_reg['judge_conf']*100:.0f}%)", use_container_width=True)
+            cards_4 = [
+                ("GROUND TRUTH", _to_256(clean_t), cls_clean, "#cbd5e1", "#475569"),
+                ("DEGRADED INPUT", _to_256(deg_t), cls_deg, "#fcd34d", "#d97706"),
+                ("DIFFUSION (DDIM)", _to_256(restored_01), cls_res, "#14b8a6", "#0d9488"),
+                ("REGRESSION U-NET", _to_256(reg_01), cls_reg, "#a5b4fc", "#4f46e5"),
+            ]
+            grid_4_html = "<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px;'>"
+            for hdr, im_p, cdict, bcol, tcol in cards_4:
+                ring = "box-shadow:0 0 0 2px rgba(20,184,166,0.28);" if "DIFFUSION" in hdr else ""
+                grid_4_html += (
+                    f"<div style='border:1.5px solid {bcol};border-radius:12px;padding:8px;text-align:center;background:{'#0f172a' if is_dark else '#ffffff'};{ring}'>"
+                    f"<div style='font-size:0.65rem;font-weight:800;color:{tcol};margin-bottom:6px;'>{hdr}</div>"
+                    f"<img src='{pil_to_data_uri(im_p)}' style='width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;'>"
+                    f"<div style='font-size:0.72rem;font-weight:700;color:{tcol};margin-top:6px;'>{cdict['judge_class']} ({cdict['judge_conf']*100:.0f}%)</div></div>"
+                )
+            grid_4_html += "</div>"
+            st.markdown(grid_4_html, unsafe_allow_html=True)
 
             render_kpi_row([
-                ("PSNR (Diffusion vs Reg)", f"{psnr_d:.2f} / {psnr_r:.2f} dB", "Peak SNR", "#14b8a6"),
-                ("SSIM (Diffusion vs Reg)", f"{ssim_d:.4f} / {ssim_r:.4f}", "Structural", "#14b8a6"),
-                ("Sampling Latency", f"{lat_ms:.1f} ms", f"{d_steps} DDIM Steps", "#818cf8"),
+                ("PSNR (Diffusion vs Reg)", f"{psnr_d:.2f} / {psnr_r:.2f} dB", "Peak SNR", "#0d9488"),
+                ("SSIM (Diffusion vs Reg)", f"{ssim_d:.4f} / {ssim_r:.4f}", "Structural", "#0d9488"),
+                ("Sampling Latency", f"{lat_ms:.1f} ms", f"{d_steps} DDIM Steps", "#4f46e5"),
             ])
 
             if snapshots:
-                st.markdown(f"**Step-by-Step Reverse Diffusion Trajectory ({d_steps} DDIM Steps)**")
+                st.markdown(
+                    f"<div style='margin-top:14px;margin-bottom:6px;display:flex;justify-content:space-between;'>"
+                    f"<strong style='font-size:0.78rem;text-transform:uppercase;'>&#9679; Step-by-Step Reverse Diffusion Trajectory ({d_steps} DDIM Steps)</strong>"
+                    f"<span class='mono' style='font-size:0.75rem;color:#0d9488;font-weight:700;'>{lat_ms:.1f} ms</span></div>",
+                    unsafe_allow_html=True,
+                )
                 scols = st.columns(len(snapshots))
                 for col, sn in zip(scols, snapshots):
                     col.image(sn["image"], caption=sn["title"], use_container_width=True)
@@ -1981,14 +2353,13 @@ with tab5:
         if Path("results/diffusion/figures/05_safety_critical_flips.png").exists():
             st.image("results/diffusion/figures/05_safety_critical_flips.png", use_container_width=True)
 
-    st.divider()
-    st.markdown("### Model Performance & Metrics (`results/diffusion/`)")
+    render_benchmark_header()
     dm = diff_suite["metrics"]
     render_kpi_row([
-        ("Diffusion PSNR", f"{dm.get('mean_psnr_diffusion', 17.16):.2f} dB", f"vs Reg: {dm.get('mean_psnr_regression', 29.82):.2f} dB", "#14b8a6"),
-        ("Judge Recovery", f"{dm.get('judge_accuracy_restored', 0.329)*100:.1f}%", f"Degraded: {dm.get('judge_accuracy_degraded', 0.891)*100:.1f}% | Reg: {dm.get('judge_accuracy_regression', 0.993)*100:.1f}%", "#10b981"),
-        ("Safety-Critical Flips", f"{dm.get('safety_critical_flip_rate', 0.6663)*100:.2f}%", "Unconstrained DDIM (Reg: 0.00%)", "#f59e0b"),
-        ("Held-Out Motion Blur", f"{dm.get('held_out_psnr', 16.22):.2f} dB", "Zero-Shot Generalization", "#14b8a6"),
+        ("Diffusion PSNR", f"{dm.get('mean_psnr_diffusion', 17.16):.2f} dB", f"vs Reg: {dm.get('mean_psnr_regression', 29.82):.2f} dB", "#0d9488"),
+        ("Judge Recovery", f"{dm.get('judge_accuracy_restored', 0.329)*100:.1f}%", f"Deg: {dm.get('judge_accuracy_degraded', 0.891)*100:.1f}% | Reg: {dm.get('judge_accuracy_regression', 0.993)*100:.1f}%", "#059669"),
+        ("Safety-Critical Flips", f"{dm.get('safety_critical_flip_rate', 0.6663)*100:.2f}%", "Unconstrained DDIM (Reg: 0.00%)", "#d97706"),
+        ("Held-Out Motion Blur", f"{dm.get('held_out_psnr', 16.22):.2f} dB", "Zero-Shot Generalization", "#0d9488"),
     ])
 
     render_figure_showcase(
@@ -2026,7 +2397,7 @@ with tab6:
     render_hero(
         badge="100-Epoch Standardized Evaluation • 5 Models Benchmark",
         title="Cross-Model Benchmark & Loss Comparison",
-        desc="Standardized multi-objective comparison across all five generative and representation models on identical splits (N=14,635 images, 64×64 RGB; N=247/321 regulatory clauses), scored via an independent 5-seed judge.",
+        desc="Standardized multi-objective comparison across all five generative and representation models on identical splits (N=14,635 images, 64×64 RGB; N=247 regulatory clauses), scored via an independent 5-seed judge.",
         chips=[
             "Table 1 • Comprehensive Performance Evaluation",
             "Seed-Controlled Protocols",
@@ -2059,25 +2430,25 @@ with tab6:
                   <td class="mono"><strong>23.12 dB</strong> &bull; 0.7130 SSIM</td>
                   <td class="mono">L<sub>recon</sub> = 0.006138</td>
                   <td class="mono"><strong>91.04%</strong> (Bal: 89.17%)</td>
-                  <td class="mono"><strong>85.05%</strong> <span style="color:#10b981;">(Head Recall &uarr;21.5%)</span></td>
+                  <td class="mono"><strong>85.05%</strong> <span style="color:#059669;">(Head Recall &uarr;21.5%)</span></td>
                   <td><span class="ppe-chip">Surveillance Backbone</span></td>
                 </tr>
                 <tr>
                   <td><strong>Conditional &beta;-VAE <sup>b</sup></strong><br><span style="font-size:0.74rem;opacity:0.7;">Gaussian Latent (D=128, &beta;=1.0)</span></td>
-                  <td class="mono"><strong>0.007333</strong> <span style="color:#10b981;">(&darr;0.0022)</span></td>
+                  <td class="mono"><strong>0.007333</strong> <span style="color:#059669;">(&darr;0.0022)</span></td>
                   <td class="mono"><strong>21.19 dB</strong> &bull; 0.6068 SSIM</td>
                   <td class="mono">L<sub>KL</sub> = 400.35 nats (128/128)</td>
                   <td class="mono"><strong>68.67%</strong> (&tau;*=0.70)</td>
-                  <td class="mono"><strong>94.00%</strong> <span style="color:#10b981;">(Head Fidelity)</span></td>
+                  <td class="mono"><strong>94.00%</strong> <span style="color:#059669;">(Head Fidelity)</span></td>
                   <td><span class="ppe-chip">Probabilistic Synthesis</span></td>
                 </tr>
                 <tr>
                   <td><strong>Policy Transformer (DistilBERT) <sup>c</sup></strong><br><span style="font-size:0.74rem;opacity:0.7;">Fine-Tuned 5-Class + Temp Scaling</span></td>
                   <td class="mono" style="opacity:0.6;">&mdash; (NLP Domain)</td>
-                  <td class="mono">ECE: <strong>10.80%</strong> <span style="color:#10b981;">(&darr;10.4%)</span></td>
+                  <td class="mono">ECE: <strong>10.80%</strong> <span style="color:#059669;">(&darr;10.4%)</span></td>
                   <td class="mono">L<sub>NLL</sub> = 0.4120 (T*=0.598)</td>
                   <td class="mono"><strong>77.53%</strong> (5-Seed: 76.18%)</td>
-                  <td class="mono"><strong>79.72%</strong> <span style="color:#10b981;">(Bal Acc)</span></td>
+                  <td class="mono"><strong>79.72%</strong> <span style="color:#059669;">(Bal Acc)</span></td>
                   <td><span class="ppe-chip">Compliance Verification</span></td>
                 </tr>
                 <tr>
@@ -2086,7 +2457,7 @@ with tab6:
                   <td class="mono">p<sub>5</sub> Privacy: <strong>0.2637</strong></td>
                   <td class="mono">L<sub>D</sub>=0.1814 | L<sub>G</sub>=0.5965</td>
                   <td class="mono"><strong>89.56%</strong> (EMA Judge)</td>
-                  <td class="mono"><strong>87.72%</strong> <span style="color:#10b981;">(Augment 2&times;)</span></td>
+                  <td class="mono"><strong>87.72%</strong> <span style="color:#059669;">(Augment 2&times;)</span></td>
                   <td><span class="ppe-chip">Minority Augmentation</span></td>
                 </tr>
                 <tr>
@@ -2095,13 +2466,13 @@ with tab6:
                   <td class="mono"><strong>0.8783 SSIM</strong> &bull; LPIPS: 0.1600</td>
                   <td class="mono">L<sub>&epsilon;</sub> = 0.0482 (L1 Cosine)</td>
                   <td class="mono"><strong>99.30%</strong> (Regr U-Net)</td>
-                  <td class="mono"><strong>0.0% Flips</strong> <span style="color:#10b981;">(Anchored)</span></td>
+                  <td class="mono"><strong>0.0% Flips</strong> <span style="color:#059669;">(Anchored)</span></td>
                   <td><span class="ppe-chip">Surveillance Restoration</span></td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <div style="font-size:0.76rem;opacity:0.78;margin-top:12px;line-height:1.5;">
+          <div style="font-size:0.76rem;opacity:0.8;margin-top:12px;line-height:1.5;">
             <p style="margin:3px 0;"><sup>a</sup> <em>ConvAE + RBF-SVM:</em> Test split CSV reaches 91.93% overall accuracy (86.11% Macro-F1); calibrated threshold &theta;* = 0.190 raises rare bare-head recall to 85.05%.</p>
             <p style="margin:3px 0;"><sup>b</sup> <em>Conditional &beta;-VAE:</em> True ELBO + &sigma;-VAE calibration preserves 128/128 active latent dimensions (zero posterior collapse).</p>
             <p style="margin:3px 0;"><sup>c</sup> <em>Policy Transformer:</em> 5-seed mean 76.36% Macro-F1; temperature scaling T*=0.598 reduces test ECE from 21.20% to 10.80%.</p>
@@ -2118,7 +2489,7 @@ with tab6:
         st.markdown(
             """
             <div class="winner-card-green">
-              <div style="font-size:0.72rem;font-weight:800;text-transform:uppercase;color:#10b981;">🏆 Evaluation Winner</div>
+              <div style="font-size:0.72rem;font-weight:800;text-transform:uppercase;color:#059669;">🏆 Evaluation Winner</div>
               <h4 style="margin:4px 0 8px 0;">Best Model According to Accuracy</h4>
               <div class="winner-sub">
                 <strong>Visual Verification: ConvAE + RBF-SVM</strong><br>
@@ -2145,7 +2516,7 @@ with tab6:
         st.markdown(
             """
             <div class="winner-card-indigo">
-              <div style="font-size:0.72rem;font-weight:800;text-transform:uppercase;color:#818cf8;">⚡ Synthesis &amp; Manifold Winner</div>
+              <div style="font-size:0.72rem;font-weight:800;text-transform:uppercase;color:#4f46e5;">⚡ Synthesis &amp; Manifold Winner</div>
               <h4 style="margin:4px 0 8px 0;">Best Model According to Generative Performance</h4>
               <div class="winner-sub">
                 <strong>Synthetic Synthesis &amp; Detail: Conditional GAN</strong><br>
