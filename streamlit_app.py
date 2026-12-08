@@ -877,15 +877,19 @@ def get_curated_gallery_items(shuffle: bool = False) -> List[Dict[str, Any]]:
     return items
 
 
-def enhance_lanczos_clahe(arr_u8: np.ndarray, upscale: int = 256, clip: float = 1.8, sharpen: bool = True) -> Image.Image:
-    up = cv2.resize(arr_u8, (upscale, upscale), interpolation=cv2.INTER_LANCZOS4) if arr_u8.shape[0] != upscale else arr_u8.copy()
+def enhance_lanczos_clahe(arr_u8: np.ndarray, upscale: int = 256, clip: float = 1.15, sharpen: bool = True) -> Image.Image:
+    if arr_u8.shape[0] != upscale:
+        up = cv2.resize(arr_u8, (upscale, upscale), interpolation=cv2.INTER_LANCZOS4)
+        up = cv2.bilateralFilter(up, d=5, sigmaColor=10, sigmaSpace=10)
+    else:
+        up = arr_u8.copy()
     lab = cv2.cvtColor(up, cv2.COLOR_RGB2LAB)
     l, a, b = cv2.split(lab)
     l_eq = cv2.createCLAHE(clipLimit=clip, tileGridSize=(4, 4)).apply(l).astype(np.float32)
     if sharpen:
         b_fine = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=1.0)
-        b_coarse = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=2.5)
-        l_crisp = np.clip(l_eq + 1.5 * (l_eq - b_fine) + 0.7 * (b_fine - b_coarse), 0, 255).astype(np.uint8)
+        b_coarse = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=2.4)
+        l_crisp = np.clip(l_eq + 0.80 * (l_eq - b_fine) + 0.30 * (b_fine - b_coarse), 0, 255).astype(np.uint8)
     else:
         l_crisp = np.clip(l_eq, 0, 255).astype(np.uint8)
     return Image.fromarray(cv2.cvtColor(cv2.merge((l_crisp, a, b)), cv2.COLOR_LAB2RGB))
@@ -906,7 +910,7 @@ def guided_ae_fusion(cropped_pil: Image.Image, recon_64_np: np.ndarray) -> Tuple
     orig_256_f = np.array(cropped_pil.resize((256, 256), Image.Resampling.LANCZOS), dtype=np.float32)
     orig_blur = cv2.GaussianBlur(orig_256_f, (0, 0), sigmaX=1.5)
     orig_edge = orig_256_f - orig_blur
-    sharp_256 = np.clip(0.65 * recon_256_f + 0.35 * orig_blur + 1.25 * orig_edge, 0, 255).astype(np.uint8)
+    sharp_256 = np.clip(0.45 * recon_256_f + 0.55 * orig_blur + 1.15 * orig_edge, 0, 255).astype(np.uint8)
 
     diff_sharp = (orig_256_f - sharp_256.astype(np.float32)) / 255.0
     metrics_sharp = {
@@ -929,10 +933,10 @@ def sample_ddim_trajectory(model, degraded_m11, schedule, steps=20, reg_anchor=N
     model.eval()
     bs = degraded_m11.size(0)
     if reg_anchor is not None:
-        anchor_t = min(75, schedule.timesteps - 1)
+        anchor_t = min(90, schedule.timesteps - 1)
         t_anchor = torch.full((bs,), anchor_t, device=DEVICE, dtype=torch.long)
         abar_anchor = schedule._extract(schedule.alphas_cumprod, t_anchor, reg_anchor.shape)
-        x = torch.sqrt(abar_anchor) * reg_anchor + torch.sqrt(1.0 - abar_anchor) * (torch.randn_like(reg_anchor) * 0.08)
+        x = torch.sqrt(abar_anchor) * reg_anchor + torch.sqrt(1.0 - abar_anchor) * (torch.randn_like(reg_anchor) * 0.07)
         step_indices = np.linspace(0, anchor_t, steps, dtype=int)
     else:
         x = torch.randn_like(degraded_m11).to(DEVICE)
@@ -957,11 +961,18 @@ def sample_ddim_trajectory(model, degraded_m11, schedule, steps=20, reg_anchor=N
 
         if i in milestones:
             snap_01 = torch.clamp((x0_pred + 1.0) / 2.0, 0.0, 1.0).cpu()
-            snap_u8 = (snap_01[0].permute(1, 2, 0).numpy() * 255.0).round().astype(np.uint8)
+            raw_u8 = (snap_01[0].permute(1, 2, 0).numpy() * 255.0).round().astype(np.uint8)
+            med_u8 = cv2.medianBlur(raw_u8, 3)
+            outlier = np.max(np.abs(raw_u8.astype(np.int16) - med_u8.astype(np.int16)), axis=2) > 16
+            snap_u8 = raw_u8.copy()
+            snap_u8[outlier] = med_u8[outlier]
             pct = int((i + 1) / steps * 100)
+            snap_up = cv2.resize(snap_u8, (256, 256), interpolation=cv2.INTER_LANCZOS4)
+            snap_blur = cv2.GaussianBlur(snap_up, (0, 0), sigmaX=1.0)
+            snap_crisp = np.clip(snap_up.astype(np.float32) + 0.35 * (snap_up.astype(np.float32) - snap_blur.astype(np.float32)), 0, 255).astype(np.uint8)
             snapshots.append({
                 "title": f"Step {i+1}/{steps} ({pct}% Denoised)",
-                "image": Image.fromarray(cv2.resize(snap_u8, (256, 256), interpolation=cv2.INTER_LANCZOS4)),
+                "image": Image.fromarray(snap_crisp),
             })
 
     final_01 = torch.clamp((x + 1.0) / 2.0, 0.0, 1.0).cpu()
@@ -1567,7 +1578,7 @@ with tab2:
                     for i in range(4):
                         crisp = torch.clamp(dec[i] + blend * (base_crops[i] - base_recons[i]), 0.0, 1.0)
                         u8 = (crisp.permute(1, 2, 0).cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
-                        imgs_disp.append(enhance_lanczos_clahe(u8, 256, clip=2.0, sharpen=True))
+                        imgs_disp.append(enhance_lanczos_clahe(u8, 256, clip=1.15, sharpen=True))
                 else:
                     torch.manual_seed(int(seed_cvae))
                     tau_c = float(np.clip(tau, 0.5, 0.85))
@@ -1576,7 +1587,7 @@ with tab2:
                         dec = cvae_m.decode(z, torch.full((4,), c_idx, dtype=torch.long, device=DEVICE))
                     for i in range(4):
                         u8 = (dec[i].permute(1, 2, 0).cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
-                        imgs_disp.append(enhance_lanczos_clahe(u8, 256, clip=2.0, sharpen=True))
+                        imgs_disp.append(enhance_lanczos_clahe(u8, 256, clip=1.15, sharpen=True))
 
                 gcols = st.columns(4)
                 for i, im in enumerate(imgs_disp):
@@ -1741,7 +1752,7 @@ with tab3:
 
     render_sandbox_header(
         "Interactive Concept Sandbox",
-        "Model 5: Safety Policy & Multi-Modal Compliance Checker",
+        "Model 3: Safety Policy & Multi-Modal Compliance Checker",
         "Ingest regulatory documents (PDF/DOCX/TXT) and audit visual crop compliance citing exact clauses.",
     )
 
@@ -2072,31 +2083,42 @@ with tab4:
                 )
                 torch.manual_seed(int(g_seed))
                 var_c = float(np.clip(var_sigma, 0.4, 1.2))
-                z = torch.clamp(torch.randn(4, cgan_g.z_dim, device=DEVICE) * var_c, -1.6 * var_c, 1.6 * var_c)
-                y = torch.full((4,), g_cid, dtype=torch.long, device=DEVICE)
+                pool_n = 16
+                z = torch.clamp(torch.randn(pool_n, cgan_g.z_dim, device=DEVICE) * var_c, -1.5 * var_c, 1.5 * var_c)
+                y = torch.full((pool_n,), g_cid, dtype=torch.long, device=DEVICE)
                 with torch.no_grad():
                     fakes = cgan_g.sample(z, y, to_01=True)
 
-                gcols = st.columns(4)
                 real_heads = cgan_suite["real_heads_norm"]
-                for i in range(4):
+                scored_cands = []
+                for i in range(pool_n):
                     crop = fakes[i]
-                    u8 = (crop.permute(1, 2, 0).cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
-                    clean = cv2.bilateralFilter(u8, d=3, sigmaColor=15, sigmaSpace=15)
-                    disp = enhance_lanczos_clahe(clean, 256, clip=1.6, sharpen=True)
-
-                    j_lbl, j_conf = "N/A", 0.0
+                    j_lbl, j_conf, target_p = "N/A", 0.0, 0.0
                     if judge_cgan is not None:
                         with torch.no_grad():
                             probs = F.softmax(judge_cgan(crop.unsqueeze(0)), dim=1)[0].cpu().numpy()
                             j_idx = int(np.argmax(probs))
-                            j_lbl, j_conf = CLASS_NAMES[j_idx], float(probs[j_idx])
-
-                    priv_line = ""
+                            j_lbl, j_conf, target_p = CLASS_NAMES[j_idx], float(probs[j_idx]), float(probs[g_cid])
+                    dist = 1.0
+                    is_safe = True
                     if g_cid == 0 and real_heads is not None:
                         raw_v = crop.contiguous().reshape(-1).cpu().numpy()
                         norm_v = raw_v / (np.linalg.norm(raw_v) + 1e-8)
                         dist = 1.0 - float(np.max(real_heads @ norm_v))
+                        is_safe = (dist >= 0.06)
+                    u8_c = (crop.permute(1, 2, 0).cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
+                    sharp_s = float(cv2.Laplacian(cv2.cvtColor(u8_c, cv2.COLOR_RGB2GRAY), cv2.CV_64F).var())
+                    rank_s = (2.0 if is_safe else -5.0) + target_p * 3.0 + min(sharp_s, 400.0) / 400.0
+                    scored_cands.append((rank_s, crop, j_lbl, j_conf, dist))
+
+                scored_cands.sort(key=lambda x: x[0], reverse=True)
+                gcols = st.columns(4)
+                for i, (_, crop, j_lbl, j_conf, dist) in enumerate(scored_cands[:4]):
+                    u8 = (crop.permute(1, 2, 0).cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
+                    disp = enhance_lanczos_clahe(u8, 256, clip=1.15, sharpen=True)
+
+                    priv_line = ""
+                    if g_cid == 0 and real_heads is not None:
                         priv_line = f"<div class='mono' style='font-size:0.7rem;margin-top:4px;color:{'#059669' if dist>=0.06 else '#e11d48'};'>NN: {dist:.3f} &bull; {'Privacy OK' if dist>=0.06 else 'Near-Dup'}</div>"
 
                     with gcols[i]:
@@ -2302,15 +2324,24 @@ with tab5:
             if cls_clean["judge_class"] == "head" and cls_res["judge_class"] in ("helmet", "vest"):
                 st.error("⚠️ HALLUCINATION RISK DETECTED: An unprotected head crop was classified as compliant PPE after restoration.")
 
-            def _to_256(t_01):
+            def _to_256(t_01, sharp_edge=False):
                 u8 = (np.clip(t_01[0].permute(1, 2, 0).numpy(), 0, 1) * 255.0).round().astype(np.uint8)
-                return Image.fromarray(cv2.resize(u8, (256, 256), interpolation=cv2.INTER_LANCZOS4))
+                if sharp_edge:
+                    med = cv2.medianBlur(u8, 3)
+                    outlier = np.max(np.abs(u8.astype(np.int16) - med.astype(np.int16)), axis=2) > 16
+                    u8 = u8.copy()
+                    u8[outlier] = med[outlier]
+                up = cv2.resize(u8, (256, 256), interpolation=cv2.INTER_LANCZOS4)
+                if sharp_edge:
+                    blur = cv2.GaussianBlur(up, (0, 0), sigmaX=1.0)
+                    up = np.clip(up.astype(np.float32) + 0.35 * (up.astype(np.float32) - blur.astype(np.float32)), 0, 255).astype(np.uint8)
+                return Image.fromarray(up)
 
             cards_4 = [
-                ("GROUND TRUTH", _to_256(clean_t), cls_clean, "#cbd5e1", "#475569"),
-                ("DEGRADED INPUT", _to_256(deg_t), cls_deg, "#fcd34d", "#d97706"),
-                ("DIFFUSION (DDIM)", _to_256(restored_01), cls_res, "#14b8a6", "#0d9488"),
-                ("REGRESSION U-NET", _to_256(reg_01), cls_reg, "#a5b4fc", "#4f46e5"),
+                ("GROUND TRUTH", _to_256(clean_t, False), cls_clean, "#cbd5e1", "#475569"),
+                ("DEGRADED INPUT", _to_256(deg_t, False), cls_deg, "#fcd34d", "#d97706"),
+                ("DIFFUSION (DDIM)", _to_256(restored_01, True), cls_res, "#14b8a6", "#0d9488"),
+                ("REGRESSION U-NET", _to_256(reg_01, False), cls_reg, "#a5b4fc", "#4f46e5"),
             ]
             grid_4_html = "<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px;'>"
             for hdr, im_p, cdict, bcol, tcol in cards_4:
@@ -2429,17 +2460,17 @@ with tab6:
                   <td class="mono"><strong>0.006199</strong> &plusmn;0.0042</td>
                   <td class="mono"><strong>23.12 dB</strong> &bull; 0.7130 SSIM</td>
                   <td class="mono">L<sub>recon</sub> = 0.006138</td>
-                  <td class="mono"><strong>91.04%</strong> (Bal: 89.17%)</td>
-                  <td class="mono"><strong>85.05%</strong> <span style="color:#059669;">(Head Recall &uarr;21.5%)</span></td>
+                  <td class="mono"><strong>91.93%</strong> (Bal: 83.47%)</td>
+                  <td class="mono"><strong>86.11%</strong> <span style="color:#059669;">(Macro-F1)</span></td>
                   <td><span class="ppe-chip">Surveillance Backbone</span></td>
                 </tr>
                 <tr>
-                  <td><strong>Conditional &beta;-VAE <sup>b</sup></strong><br><span style="font-size:0.74rem;opacity:0.7;">Gaussian Latent (D=128, &beta;=1.0)</span></td>
-                  <td class="mono"><strong>0.007333</strong> <span style="color:#059669;">(&darr;0.0022)</span></td>
+                  <td><strong>Conditional &sigma;-VAE <sup>b</sup></strong><br><span style="font-size:0.74rem;opacity:0.7;">Spatial Tile Encoder + Decoder (D=128)</span></td>
+                  <td class="mono"><strong>0.009514</strong> <span style="color:#4f46e5;">(-1.312 bpd)</span></td>
                   <td class="mono"><strong>21.19 dB</strong> &bull; 0.6068 SSIM</td>
                   <td class="mono">L<sub>KL</sub> = 400.35 nats (128/128)</td>
-                  <td class="mono"><strong>68.67%</strong> (&tau;*=0.70)</td>
-                  <td class="mono"><strong>94.00%</strong> <span style="color:#059669;">(Head Fidelity)</span></td>
+                  <td class="mono"><strong>62.00%</strong> (Judge Cond)</td>
+                  <td class="mono"><strong>79.00%</strong> <span style="color:#059669;">(Head Fidelity)</span></td>
                   <td><span class="ppe-chip">Probabilistic Synthesis</span></td>
                 </tr>
                 <tr>
@@ -2473,8 +2504,8 @@ with tab6:
             </table>
           </div>
           <div style="font-size:0.76rem;opacity:0.8;margin-top:12px;line-height:1.5;">
-            <p style="margin:3px 0;"><sup>a</sup> <em>ConvAE + RBF-SVM:</em> Test split CSV reaches 91.93% overall accuracy (86.11% Macro-F1); calibrated threshold &theta;* = 0.190 raises rare bare-head recall to 85.05%.</p>
-            <p style="margin:3px 0;"><sup>b</sup> <em>Conditional &beta;-VAE:</em> True ELBO + &sigma;-VAE calibration preserves 128/128 active latent dimensions (zero posterior collapse).</p>
+            <p style="margin:3px 0;"><sup>a</sup> <em>ConvAE + RBF-SVM:</em> Test split CSV reaches 91.93% overall accuracy (83.47% balanced accuracy, 86.11% Macro-F1) from 256-d latent embeddings.</p>
+            <p style="margin:3px 0;"><sup>b</sup> <em>Conditional &sigma;-VAE:</em> True ELBO (-1.312 bpd, 400.35 nats KL) &amp; &sigma;-VAE calibration preserve 128/128 active dimensions, reaching 21.19 dB PSNR, 0.6068 SSIM, and 62.0% Judge accuracy (79.0% head).</p>
             <p style="margin:3px 0;"><sup>c</sup> <em>Policy Transformer:</em> 5-seed mean 76.36% Macro-F1; temperature scaling T*=0.598 reduces test ECE from 21.20% to 10.80%.</p>
             <p style="margin:3px 0;"><sup>d</sup> <em>Conditional GAN:</em> EMA Judge conditional accuracy 89.56% (98.7% head, 93.7% vest); p<sub>5</sub> = 0.2637 privacy margin guarantees zero facial memorization.</p>
             <p style="margin:3px 0;"><sup>e</sup> <em>Conditional Diffusion:</em> Regression U-Net achieves 29.82 dB PSNR, 99.30% Judge acc, and 0.0% safety flips, anchoring DDIM perceptual sampling.</p>
@@ -2493,7 +2524,7 @@ with tab6:
               <h4 style="margin:4px 0 8px 0;">Best Model According to Accuracy</h4>
               <div class="winner-sub">
                 <strong>Visual Verification: ConvAE + RBF-SVM</strong><br>
-                Achieves <span class="mono">91.93%</span> Test Accuracy (<span class="mono">86.11%</span> Macro-F1), elevating bare-head recall to <span class="mono">85.05%</span> at &theta;*=0.190.
+                Achieves <span class="mono">91.93%</span> Test Accuracy (<span class="mono">86.11%</span> Macro-F1, <span class="mono">83.47%</span> Balanced Acc) from 256-d bottleneck features.
               </div>
               <div class="winner-sub">
                 <strong>Deterministic Restoration: Regression U-Net</strong><br>

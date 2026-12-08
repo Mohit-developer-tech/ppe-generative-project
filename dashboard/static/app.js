@@ -730,7 +730,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // 3. SVM Table (Val vs Test)
       const svmTbody = document.getElementById('tbody-svm');
-      const valRow = (data.svm && data.svm.val) ? data.svm.val : {};
+      const valRow = (data.svm && (data.svm.val || data.svm.validation)) ? (data.svm.val || data.svm.validation) : {};
       const testRow = (data.svm && data.svm.test) ? data.svm.test : {};
 
       svmTbody.innerHTML = `
@@ -1139,8 +1139,8 @@ document.addEventListener('DOMContentLoaded', () => {
               <div>
                 <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Target PPE Condition (y):</label>
                 <div class="grid grid-cols-3 gap-2" id="cvae-gen-classes">
-                  <button type="button" data-class="head" class="cvae-gen-class-btn py-2 px-3 rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-bold text-center">head (viol)</button>
-                  <button type="button" data-class="helmet" class="cvae-gen-class-btn active py-2 px-3 rounded-lg border border-brand-500 bg-brand-50 dark:bg-brand-950/40 text-brand-700 dark:text-brand-300 text-xs font-bold text-center">helmet</button>
+                  <button type="button" data-class="head" class="cvae-gen-class-btn active py-2 px-3 rounded-lg border border-brand-500 bg-brand-50 dark:bg-brand-950/40 text-brand-700 dark:text-brand-300 text-xs font-bold text-center">head (viol)</button>
+                  <button type="button" data-class="helmet" class="cvae-gen-class-btn py-2 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-medium text-center">helmet</button>
                   <button type="button" data-class="vest" class="cvae-gen-class-btn py-2 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-medium text-center">vest</button>
                 </div>
               </div>
@@ -1676,7 +1676,7 @@ document.addEventListener('DOMContentLoaded', () => {
       setupDiffusionSandboxInteractivity();
     } else {
       // Policy Checker
-      futureDemoTitle.textContent = 'Model 5: Safety Policy & Multi-Modal Compliance Checker';
+      futureDemoTitle.textContent = 'Model 3: Safety Policy & Multi-Modal Compliance Checker';
       futureDemoDesc.textContent = 'Natural language policy ingestion (DistilBERT + Calibrated ECE) combined with three-state multi-modal decision logic (Violation / Compliant / Cannot determine).';
       futureSandboxContent.innerHTML = `
         <div class="col-span-12 lg:col-span-12 w-full space-y-6">
@@ -1685,7 +1685,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div>
               <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                Model 5: Policy-Driven Compliance Engine
+                Model 3: Policy-Driven Compliance Engine
               </h3>
               <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Ingest regulatory documents (PDF/DOCX/TXT) and audit visual crop compliance citing exact clauses.
@@ -2579,7 +2579,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }[figName] || figName.replace('.png', '').replace(/^\d+_/, '').replace(/_/g, ' '),
             url: `/api/cgan/figure/${figName}`
           })),
-          'Model 3 • Conditional GAN (300 DPI)',
+          'Model 4 • Conditional GAN (300 DPI)',
           'Saved Research Visualizations'
         )}
 
@@ -2664,6 +2664,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (stepsSlider && stepsVal) {
       stepsSlider.addEventListener('input', () => {
         stepsVal.textContent = `${stepsSlider.value} Steps`;
+      });
+      stepsSlider.addEventListener('change', () => {
+        const btn = document.getElementById('diff-restore-btn');
+        if (btn && !btn.disabled) btn.click();
       });
     }
 
@@ -2842,7 +2846,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }[figName] || figName.replace('.png', '').replace(/^\d+_/, '').replace(/_/g, ' '),
             url: `/api/diffusion/figure/${figName}`
           })),
-          'Model 4 • Diffusion Restoration (300 DPI)',
+          'Model 5 • Diffusion Restoration (300 DPI)',
           'Saved Research Visualizations'
         )}
 
@@ -2959,7 +2963,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ${createEditorialFigureShowcase(
           'policy-figures-track',
           figs,
-          'Model 5 • Policy Checker (300 DPI)',
+          'Model 3 • Policy Checker (300 DPI)',
           'Saved Research Visualizations'
         )}
       </div>

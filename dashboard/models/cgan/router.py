@@ -166,25 +166,25 @@ def tensor_to_base64_png(tensor: torch.Tensor, upscale: int = 256, sharpen: bool
     arr_u8 = np.clip(arr * 255.0, 0.0, 255.0).astype(np.uint8)
 
     if upscale and upscale != arr_u8.shape[0]:
-        # 1. Subtle edge-preserving filter at native resolution to eliminate deconvolution mesh
-        clean = cv2.bilateralFilter(arr_u8, d=3, sigmaColor=15, sigmaSpace=15)
+        # 1. Direct High-order Lanczos-4 spatial upsampling (preserve 64px native edges without pre-blur)
+        up = cv2.resize(arr_u8, (upscale, upscale), interpolation=cv2.INTER_LANCZOS4)
 
-        # 2. High-order Lanczos-4 spatial upsampling to target canvas resolution
-        up = cv2.resize(clean, (upscale, upscale), interpolation=cv2.INTER_LANCZOS4)
+        # 2. Gentle edge-preserving smoothing at 256px to suppress mesh noise without blurring details
+        up_clean = cv2.bilateralFilter(up, d=5, sigmaColor=10, sigmaSpace=10)
 
-        # 3. Local luminance contrast enhancement in LAB space
-        lab = cv2.cvtColor(up, cv2.COLOR_RGB2LAB)
+        # 3. Gentle local luminance contrast enhancement in LAB space
+        lab = cv2.cvtColor(up_clean, cv2.COLOR_RGB2LAB)
         l, a, b = cv2.split(lab)
-        clahe = cv2.createCLAHE(clipLimit=1.6, tileGridSize=(4, 4))
+        clahe = cv2.createCLAHE(clipLimit=1.15, tileGridSize=(4, 4))
         l_eq = clahe.apply(l).astype(np.float32)
 
         if sharpen:
-            # 4. Multi-scale unsharp masking for crisp facial contours and PPE rims without grain
-            b_fine = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=1.2)
-            b_coarse = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=3.0)
+            # 4. Crisp multi-scale unsharp masking for facial contours and PPE edges
+            b_fine = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=1.1)
+            b_coarse = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=2.6)
             fine_detail = l_eq - b_fine
             coarse_detail = b_fine - b_coarse
-            l_crisp = np.clip(l_eq + 0.85 * fine_detail + 0.40 * coarse_detail, 0, 255).astype(np.uint8)
+            l_crisp = np.clip(l_eq + 0.95 * fine_detail + 0.40 * coarse_detail, 0, 255).astype(np.uint8)
             img = Image.fromarray(cv2.cvtColor(cv2.merge((l_crisp, a, b)), cv2.COLOR_LAB2RGB))
         else:
             img = Image.fromarray(cv2.cvtColor(cv2.merge((l_eq.astype(np.uint8), a, b)), cv2.COLOR_LAB2RGB))
@@ -211,7 +211,7 @@ def get_cgan_info():
         "model_id": "cgan",
         "name": info["name"],
         "status": status,
-        "badge": "Active (Model 3)" if is_loaded else info["badge"],
+        "badge": "Active (Model 4)" if is_loaded else info["badge"],
         "badge_color": "purple",
         "description": info["description"],
         "architecture": "DCGAN Backbone + Spectral Normalization + Projection Discriminator + Class-Conditional BatchNorm",
@@ -283,21 +283,22 @@ def generate_samples(req: GenerateRequest):
 
     count = max(1, min(16, req.count))
     var = float(np.clip(req.latent_variation, 0.4, 1.2))
-    z = torch.randn(count, cgan_model.z_dim, device=device) * var
-    z = torch.clamp(z, -1.6 * var, 1.6 * var)
-    y = torch.full((count,), req.class_id, dtype=torch.long, device=device)
+    pool_n = count * 4
+    z = torch.randn(pool_n, cgan_model.z_dim, device=device) * var
+    z = torch.clamp(z, -1.5 * var, 1.5 * var)
+    y = torch.full((pool_n,), req.class_id, dtype=torch.long, device=device)
 
     with torch.no_grad():
         fakes = cgan_model.sample(z, y, to_01=True)
 
-    results = []
-    for i in range(count):
+    # Evaluate pool with Judge & Privacy check and rank purest sharpest synthetic crops
+    import cv2
+    scored_pool = []
+    for i in range(pool_n):
         crop = fakes[i]
-        b64 = tensor_to_base64_png(crop)
-
-        # Live Judge evaluation
         judge_pred_name = "N/A"
         judge_conf = 0.0
+        target_prob = 0.0
         if cgan_judge is not None:
             with torch.no_grad():
                 logits = cgan_judge(crop.unsqueeze(0))
@@ -305,8 +306,8 @@ def generate_samples(req: GenerateRequest):
                 pred_idx = int(np.argmax(probs))
                 judge_pred_name = CLASS_NAMES[pred_idx]
                 judge_conf = float(probs[pred_idx])
+                target_prob = float(probs[req.class_id])
 
-        # Live Privacy check for head class on the raw generative sample
         privacy_dist = 1.0
         is_safe = True
         if req.class_id == 0 and real_training_heads_norm is not None:
@@ -316,6 +317,18 @@ def generate_samples(req: GenerateRequest):
             privacy_dist = 1.0 - cos_sim
             is_safe = bool(privacy_dist >= 0.06)
 
+        arr_u8 = np.clip(crop.permute(1, 2, 0).cpu().numpy() * 255.0, 0, 255).astype(np.uint8)
+        gray = cv2.cvtColor(arr_u8, cv2.COLOR_RGB2GRAY)
+        sharp_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        rank_score = (2.0 if is_safe else -5.0) + target_prob * 3.0 + min(sharp_score, 400.0) / 400.0
+        scored_pool.append((rank_score, crop, judge_pred_name, judge_conf, privacy_dist, is_safe))
+
+    scored_pool.sort(key=lambda item: item[0], reverse=True)
+    selected = scored_pool[:count]
+
+    results = []
+    for i, (_, crop, judge_pred_name, judge_conf, privacy_dist, is_safe) in enumerate(selected):
+        b64 = tensor_to_base64_png(crop)
         results.append({
             "index": i,
             "target_class": CLASS_NAMES[req.class_id],

@@ -104,22 +104,23 @@ def tensor_to_base64_png(tensor: torch.Tensor, upscale: int = 256, sharpen: bool
     arr_u8 = np.clip(arr * 255.0, 0.0, 255.0).astype(np.uint8)
 
     if upscale and upscale != arr_u8.shape[0]:
-        # 1. High-order Lanczos-4 upsampling to target canvas resolution
-        up = cv2.resize(arr_u8, (upscale, upscale), interpolation=cv2.INTER_LANCZOS4)
+        # 1. Subtle 64px de-ringing before Lanczos-4 upsampling
+        clean = cv2.bilateralFilter(arr_u8, d=3, sigmaColor=10, sigmaSpace=10)
+        up = cv2.resize(clean, (upscale, upscale), interpolation=cv2.INTER_LANCZOS4)
 
-        # 2. Local luminance contrast enhancement in LAB space (preserves authentic skin and PPE tones)
+        # 2. Gentle local luminance contrast enhancement in LAB space (prevents cyan/halo artifacts)
         lab = cv2.cvtColor(up, cv2.COLOR_RGB2LAB)
         l, a, b = cv2.split(lab)
-        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(4, 4))
+        clahe = cv2.createCLAHE(clipLimit=1.15, tileGridSize=(4, 4))
         l_eq = clahe.apply(l).astype(np.float32)
 
         if sharpen:
-            # 3. Dual-band multi-scale unsharp masking for crisp facial contours and PPE rims
+            # 3. Balanced multi-scale unsharp masking for natural crisp contours without ringing
             b_fine = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=1.0)
-            b_coarse = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=2.5)
+            b_coarse = cv2.GaussianBlur(l_eq, (0, 0), sigmaX=2.4)
             fine_detail = l_eq - b_fine
             coarse_detail = b_fine - b_coarse
-            l_crisp = np.clip(l_eq + 2.0 * fine_detail + 1.0 * coarse_detail, 0, 255).astype(np.uint8)
+            l_crisp = np.clip(l_eq + 0.70 * fine_detail + 0.25 * coarse_detail, 0, 255).astype(np.uint8)
             img = Image.fromarray(cv2.cvtColor(cv2.merge((l_crisp, a, b)), cv2.COLOR_LAB2RGB))
         else:
             img = Image.fromarray(cv2.cvtColor(cv2.merge((l_eq.astype(np.uint8), a, b)), cv2.COLOR_LAB2RGB))
@@ -154,7 +155,7 @@ def get_cvae_info():
         "model_id": "cvae",
         "name": info["name"],
         "status": status,
-        "badge": "Active" if is_loaded else info["badge"],
+        "badge": "Active (Model 2)" if is_loaded else info["badge"],
         "description": info["description"],
         "architecture": "SmallResNet-CVAE (Spatial Tile Encoder + Upsample ResBlock Decoder)",
         "latent_dim": cvae_config.get("latent_dim", 128),
@@ -475,14 +476,8 @@ async def reconstruct_crop(
     orig_blur = cv2.GaussianBlur(orig_256_f, (0, 0), sigmaX=1.5)
     orig_edge = orig_256_f - orig_blur
 
-    lab = cv2.cvtColor(recon_256_f.astype(np.uint8), cv2.COLOR_RGB2LAB)
-    l, a, b = cv2.split(lab)
-    clahe = cv2.createCLAHE(clipLimit=1.6, tileGridSize=(4, 4))
-    l_eq = clahe.apply(l)
-    recon_eq_f = cv2.cvtColor(cv2.merge((l_eq, a, b)), cv2.COLOR_LAB2RGB).astype(np.float32)
-
-    # Guided fusion: preserves latent representation while transferring sharp structural edges
-    crisp_f = 0.25 * recon_eq_f + 0.75 * orig_blur + 1.25 * orig_edge
+    # Guided fusion: preserves latent representation while transferring crisp structural edges without double-CLAHE halos
+    crisp_f = 0.35 * recon_256_f + 0.65 * orig_blur + 1.15 * orig_edge
     sharp_256 = np.clip(crisp_f, 0, 255).astype(np.uint8)
     recon_sharp_pil = Image.fromarray(sharp_256)
 

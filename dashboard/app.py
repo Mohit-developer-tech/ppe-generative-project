@@ -320,7 +320,7 @@ def predict_crop(
     recon_eq_f = cv2.cvtColor(cv2.merge((l_eq, a, b)), cv2.COLOR_LAB2RGB).astype(np.float32)
 
     # High-fidelity Guided Fusion: combines neural latents with structural alignment and razor-sharp edge definition
-    crisp_f = 0.65 * recon_256_f + 0.35 * orig_blur + 1.25 * orig_edge
+    crisp_f = 0.45 * recon_256_f + 0.55 * orig_blur + 1.15 * orig_edge
     sharp_256 = np.clip(crisp_f, 0, 255).astype(np.uint8)
     recon_sharp_disp_pil = Image.fromarray(sharp_256)
 

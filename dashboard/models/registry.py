@@ -39,8 +39,8 @@ MODEL_REGISTRY: Dict[str, Dict[str, Any]] = {
         "badge": "Active (Model 2)",
         "badge_color": "indigo",
         "description": "Conditional Variational Autoencoder modeling class-conditional distributions p(x|y) for synthetic PPE crop synthesis and probabilistic generation.",
-        "architecture": "Conditional Conv-VAE with Gaussian Latent Bottleneck (D=256) conditioned on one-hot class embedding",
-        "loss_objective": "Beta-ELBO: Reconstruction Loss (L1+SSIM) + beta * KL Divergence (q(z|x,y) || p(z))",
+        "architecture": "Spatial Tile Encoder + Upsample ResBlock Decoder (D=128)",
+        "loss_objective": "Beta-ELBO + \u03c3-VAE + Linear KL Annealing",
         "endpoint_prefix": "/api/cvae",
         "features": [
             "Controllable class sampling (generate head, helmet, or vest on demand)",

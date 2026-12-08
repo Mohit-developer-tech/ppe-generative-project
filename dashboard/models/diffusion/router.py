@@ -167,10 +167,15 @@ def pil_to_base64(img: Image.Image, upscale: int = 256, sharpen: bool = False) -
     import cv2
     arr = np.array(img.convert("RGB"))
     if upscale and upscale != arr.shape[0]:
+        if sharpen:
+            med = cv2.medianBlur(arr, 3)
+            outlier = np.max(np.abs(arr.astype(np.int16) - med.astype(np.int16)), axis=2) > 16
+            arr = arr.copy()
+            arr[outlier] = med[outlier]
         up = cv2.resize(arr, (upscale, upscale), interpolation=cv2.INTER_LANCZOS4)
         if sharpen:
-            blur = cv2.GaussianBlur(up, (0, 0), sigmaX=0.8)
-            crisp = np.clip(up.astype(np.float32) + 0.25 * (up.astype(np.float32) - blur.astype(np.float32)), 0.0, 255.0).astype(np.uint8)
+            blur = cv2.GaussianBlur(up, (0, 0), sigmaX=1.0)
+            crisp = np.clip(up.astype(np.float32) + 0.35 * (up.astype(np.float32) - blur.astype(np.float32)), 0.0, 255.0).astype(np.uint8)
             img = Image.fromarray(crisp)
         else:
             img = Image.fromarray(up)
@@ -191,12 +196,11 @@ def sample_ddim_trajectory(model, degraded, schedule, steps=20, reg_anchor=None,
     bs = degraded.size(0)
 
     if reg_anchor is not None:
-        # Regression-Anchored High-Definition Sampling
-        anchor_t = min(75, schedule.timesteps - 1)
+        # Regression-Anchored High-Definition Sampling (clean despeckled convergence)
+        anchor_t = min(90, schedule.timesteps - 1)
         t_anchor_tensor = torch.full((bs,), anchor_t, device=device, dtype=torch.long)
         abar_anchor = schedule._extract(schedule.alphas_cumprod, t_anchor_tensor, reg_anchor.shape)
-        # Subtle stochastic perturbation
-        noise = torch.randn_like(reg_anchor) * 0.08
+        noise = torch.randn_like(reg_anchor) * 0.07
         x = torch.sqrt(abar_anchor) * reg_anchor + torch.sqrt(1.0 - abar_anchor) * noise
         step_indices = np.linspace(0, anchor_t, steps, dtype=int)
     else:
@@ -233,7 +237,7 @@ def sample_ddim_trajectory(model, degraded, schedule, steps=20, reg_anchor=None,
                 "step_index": i + 1,
                 "percentage": pct,
                 "title": f"Step {i+1}/{steps} ({pct}% Denoised)",
-                "image_b64": pil_to_base64(snap_pil, upscale=256, sharpen=False)
+                "image_b64": pil_to_base64(snap_pil, upscale=256, sharpen=True)
             })
 
     final_01 = torch.clamp((x + 1.0) / 2.0, 0.0, 1.0).cpu()
@@ -281,7 +285,7 @@ def get_diffusion_info():
         "model_id": "diffusion",
         "name": info["name"],
         "status": "ready" if has_weights else "not_trained",
-        "badge": "Active (Model 4)" if has_weights else info["badge"],
+        "badge": "Active (Model 5)" if has_weights else info["badge"],
         "description": info["description"],
         "architecture": "SR3 Conditional U-Net (6ch input) + Sinusoidal Time MLP + Self-Attention + GroupNorm",
         "loss_objective": "Epsilon-L1 + Low-Noise abar_t-weighted LPIPS (t < 250)",
@@ -379,8 +383,19 @@ def restore_crop(
             arr = clean_tensor_01[0].permute(1, 2, 0).numpy()
             clean_im_pil = Image.fromarray((arr * 255.0).round().astype(np.uint8))
         else:
-            clean_tensor_01 = torch.rand(1, 3, 64, 64)
-            clean_im_pil = Image.fromarray((clean_tensor_01[0].permute(1, 2, 0).numpy() * 255).astype(np.uint8))
+            sample_loaded = False
+            for d in [Path(f"dashboard/static/samples/{s_class}"), Path(f"crops_64/test/{s_class}")]:
+                if d.exists():
+                    imgs = sorted([p for p in d.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg")])
+                    if imgs:
+                        clean_im_pil = Image.open(imgs[0]).convert("RGB").resize((64, 64), Image.Resampling.LANCZOS)
+                        arr = np.array(clean_im_pil, dtype=np.float32) / 255.0
+                        clean_tensor_01 = torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0).float()
+                        sample_loaded = True
+                        break
+            if not sample_loaded:
+                clean_tensor_01 = torch.rand(1, 3, 64, 64)
+                clean_im_pil = Image.fromarray((clean_tensor_01[0].permute(1, 2, 0).numpy() * 255).astype(np.uint8))
 
     # 2. Degrade image if degradation_type != 'none'
     if degradation_type != "none":
@@ -441,7 +456,7 @@ def restore_crop(
         "status": "success",
         "clean_b64": pil_to_base64(clean_im_pil, upscale=256, sharpen=False),
         "degraded_b64": pil_to_base64(deg_pil, upscale=256, sharpen=False),
-        "restored_b64": pil_to_base64(restored_pil, upscale=256, sharpen=False),
+        "restored_b64": pil_to_base64(restored_pil, upscale=256, sharpen=True),
         "regression_b64": pil_to_base64(reg_pil, upscale=256, sharpen=False),
         "cleanup_steps": cleanup_steps,
         "degradation_applied": degradation_type,
