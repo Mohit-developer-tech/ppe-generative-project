@@ -1182,14 +1182,15 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Exact 6 Tabs Matching http://127.0.0.1:8000
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
+# Exact 7 Tabs Matching http://127.0.0.1:8000
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
     "🟢 1. Autoencoder",
     "🟣 2. Conditional VAE",
     "🟢 3. Policy Transformer",
     "🟪 4. Conditional GAN",
     "🩵 5. Diffusion Restoration",
     "📊 5-Model Benchmark",
+    "🔴 Live Monitor",
 ])
 
 
@@ -2642,6 +2643,212 @@ with tab6:
             """,
             unsafe_allow_html=True,
         )
+
+
+# =============================================================================
+# TAB 7: LIVE PPE MONITOR (YOLOv8n + ConvAE-SVM + Telegram & JSONL Alerts)
+# =============================================================================
+@st.cache_resource
+def _load_live_components():
+    from live.detector import PersonDetector
+    from live.classifier import PPEHeadClassifier
+    return PersonDetector(conf=0.35, imgsz=384), PPEHeadClassifier(use_restore=False)
+
+
+with tab7:
+    render_hero(
+        badge="Real-Time Surveillance Prototype • Active",
+        title="Live PPE Monitor (YOLOv8n Person + ConvAE-SVM)",
+        desc=(
+            "Detects construction workers with pretrained <span class='mono'>YOLOv8n</span>, extracts the upper head crop, "
+            "and classifies <strong style='color:#e11d48;'>head (no helmet)</strong> vs <strong style='color:#059669;'>helmet</strong> "
+            "using Model 1's frozen 256-d ConvAE + balanced RBF SVM with N-frame persistence and per-camera cooldown."
+        ),
+        chips=[
+            "Detector: YOLOv8n (class=person)",
+            "Classifier: ConvAE (256-d) + Balanced RBF SVM",
+            "Rule: N-Frame Persistence + 30s Cooldown",
+            "Log: live/events.jsonl",
+        ],
+    )
+
+    from live.alerts import read_events, DEFAULT_LOG_PATH
+
+    _live_root = Path(__file__).resolve().parent
+    ev_summary = read_events(limit=20, log_path=DEFAULT_LOG_PATH)
+    tg_ready = bool(os.environ.get("TELEGRAM_BOT_TOKEN", "").strip() and os.environ.get("TELEGRAM_CHAT_ID", "").strip())
+
+    col_live_ctrl, col_live_feed = st.columns([5, 7], gap="large")
+    with col_live_ctrl:
+        st.markdown("#### Stream & Rule Controls")
+        live_mode = st.radio(
+            "Video / Camera Source",
+            [
+                "Backup Demo Video (live/demo.mp4)",
+                "Browser Camera Snapshot (Webcam)",
+                "Local Webcam (index 0 / DSHOW)",
+                "Upload Video (.mp4 / .avi)",
+            ],
+            key="live_st_source_mode",
+        )
+        uploaded_vid = None
+        if live_mode == "Upload Video (.mp4 / .avi)":
+            uploaded_vid = st.file_uploader("Upload Video Clip", type=["mp4", "avi", "mov"], key="live_st_vid_up")
+
+        c_l1, c_l2 = st.columns(2)
+        with c_l1:
+            live_head_frac = st.slider("Head Crop Fraction", 0.15, 0.50, 0.30, 0.05, key="live_st_hf")
+            live_persist = st.number_input("Persist (frames)", min_value=1, max_value=60, value=10, step=1, key="live_st_persist")
+        with c_l2:
+            live_cooldown = st.number_input("Cooldown (seconds)", min_value=0, max_value=300, value=30, step=5, key="live_st_cooldown")
+            live_max_frames = st.number_input("Max Stream Frames", min_value=10, max_value=600, value=45, step=5, key="live_st_maxf")
+
+        c_chk1, c_chk2, c_chk3 = st.columns(3)
+        live_mirror = c_chk1.checkbox("Mirror", value=True, key="live_st_mirror")
+        live_restore = c_chk2.checkbox("Diffusion Restore", value=False, key="live_st_restore")
+        live_tg = c_chk3.checkbox("Telegram Alerts", value=False, key="live_st_tg")
+
+        run_live_btn = False
+        cam_snap = None
+        if live_mode == "Browser Camera Snapshot (Webcam)":
+            cam_snap = st.camera_input("Capture Webcam Frame", key="live_st_cam_input")
+        else:
+            run_live_btn = st.button("▶ Run Live Monitor", type="primary", use_container_width=True, key="live_st_run_btn")
+
+        render_kpi_row([
+            ("Violations Logged", str(ev_summary["total_violations"]), "live/events.jsonl", "#e11d48"),
+            ("Telegram Status", "Ready" if tg_ready else "Log / Offline", "Env vars check", "#059669" if tg_ready else "#64748b"),
+        ])
+
+    with col_live_feed:
+        st.markdown("#### Annotated Feed & Persistence Status")
+        status_slot = st.empty()
+        frame_slot = st.empty()
+
+        if live_mode == "Browser Camera Snapshot (Webcam)":
+            if cam_snap is not None:
+                try:
+                    import cv2
+                    from live.pipeline import PPEMonitorEngine
+
+                    det, clf = _load_live_components()
+                    clf.use_restore = bool(live_restore)
+                    file_bytes = np.frombuffer(cam_snap.getvalue(), dtype=np.uint8)
+                    bgr = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
+                    eng = PPEMonitorEngine(
+                        camera_id="streamlit_browser_cam",
+                        persist=1,
+                        cooldown=float(live_cooldown),
+                        head_frac=float(live_head_frac),
+                        mirror=bool(live_mirror),
+                        enable_telegram=bool(live_tg),
+                        use_restore=bool(live_restore),
+                        stride=1,
+                        detector=det,
+                        classifier=clf,
+                    )
+                    ann_bgr, info = eng.process_frame(bgr)
+                    ann_rgb = cv2.cvtColor(ann_bgr, cv2.COLOR_BGR2RGB)
+                    st_col = "#e11d48" if "NO HELMET" in info["status"] else "#059669"
+                    status_slot.markdown(
+                        f"**Status:** <span style='color:{st_col};font-weight:800;'>{info['status']}</span> &bull; "
+                        f"Detections: `{info['detections']}` &bull; FPS: `{info['fps']}`",
+                        unsafe_allow_html=True,
+                    )
+                    frame_slot.image(ann_rgb, caption="Annotated Browser Webcam Snapshot", use_container_width=True)
+                except Exception as exc:
+                    st.warning(f"Live inference unavailable in this environment: {exc}")
+            else:
+                frame_slot.info("Take a webcam snapshot on the left to test YOLO + AE-SVM PPE detection live in your browser.")
+        elif run_live_btn:
+            import tempfile
+            import cv2
+            from live.pipeline import PPEMonitorEngine, open_video_source
+
+            src_arg = None
+            tmp_vid_path = None
+            if live_mode == "Backup Demo Video (live/demo.mp4)":
+                src_arg = str(_live_root / "live" / "demo.mp4")
+            elif live_mode == "Local Webcam (index 0 / DSHOW)":
+                src_arg = "0"
+            elif uploaded_vid is not None:
+                with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as tf:
+                    tf.write(uploaded_vid.getvalue())
+                    tmp_vid_path = tf.name
+                src_arg = tmp_vid_path
+
+            if src_arg is None:
+                st.warning("Please upload a video file first or pick Backup Demo Video / Local Webcam.")
+            else:
+                cap, resolved = open_video_source(src_arg)
+                if cap is None:
+                    st.warning(f"{resolved} Switch to **Backup Demo Video (live/demo.mp4)** or **Browser Camera Snapshot**.")
+                else:
+                    try:
+                        det, clf = _load_live_components()
+                        clf.use_restore = bool(live_restore)
+                        eng = PPEMonitorEngine(
+                            camera_id=resolved,
+                            persist=int(live_persist),
+                            cooldown=float(live_cooldown),
+                            head_frac=float(live_head_frac),
+                            mirror=bool(live_mirror) and live_mode == "Local Webcam (index 0 / DSHOW)",
+                            enable_telegram=bool(live_tg),
+                            use_restore=bool(live_restore),
+                            stride=(2 if live_mode == "Local Webcam (index 0 / DSHOW)" else 1),
+                            detector=det,
+                            classifier=clf,
+                        )
+                        frames_done = 0
+                        while frames_done < int(live_max_frames):
+                            ok, frame = cap.read()
+                            if not ok or frame is None:
+                                break
+                            frames_done += 1
+                            ann_bgr, info = eng.process_frame(frame)
+                            if frames_done % 2 == 0 or info["alert_triggered"] or frames_done == 1:
+                                ann_rgb = cv2.cvtColor(ann_bgr, cv2.COLOR_BGR2RGB)
+                                st_col = "#e11d48" if "NO HELMET" in info["status"] else "#059669"
+                                status_slot.markdown(
+                                    f"**Source:** `{resolved}` &bull; "
+                                    f"**Status:** <span style='color:{st_col};font-weight:800;'>{info['status']}</span> &bull; "
+                                    f"**Persist:** `{info['consec_violations']}/{info['persist_target']}` &bull; "
+                                    f"**FPS:** `{info['fps']}`",
+                                    unsafe_allow_html=True,
+                                )
+                                frame_slot.image(ann_rgb, use_container_width=True)
+                    except Exception as exc:
+                        st.warning(f"Live stream stopped: {exc}")
+                    finally:
+                        cap.release()
+                        if tmp_vid_path and os.path.exists(tmp_vid_path):
+                            os.unlink(tmp_vid_path)
+        else:
+            latest_evs = ev_summary["events"]
+            latest_img = (_live_root / latest_evs[0]["image_path"]) if latest_evs and latest_evs[0].get("image_path") else None
+            if latest_img is not None and latest_img.exists():
+                frame_slot.image(str(latest_img), caption="Latest Real Captured Alert Frame (Click Run Live Monitor for live stream)", use_container_width=True)
+            else:
+                frame_slot.info("Click **▶ Run Live Monitor** to run YOLOv8n + ConvAE-SVM on the live webcam or backup demo video.")
+
+    # Refresh events table below stream controls
+    ev_after = read_events(limit=20, log_path=DEFAULT_LOG_PATH)
+    st.markdown("#### Latest Alerts (`live/events.jsonl`)")
+    if ev_after["events"]:
+        ev_df = pd.DataFrame([
+            {
+                "Timestamp": e.get("timestamp", ""),
+                "Label": e.get("label", ""),
+                "Score": round(float(e.get("score", 0.0)), 4),
+                "Camera": e.get("camera_id", ""),
+                "Telegram": e.get("telegram_status", ""),
+                "Image Path": e.get("image_path", ""),
+            }
+            for e in ev_after["events"]
+        ])
+        st.dataframe(ev_df, use_container_width=True, hide_index=True)
+    else:
+        st.info("No violation events logged yet.")
 
 st.markdown(
     "<hr style='opacity:0.2;margin-top:28px;'>"
