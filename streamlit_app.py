@@ -41,7 +41,10 @@ import matplotlib.pyplot as plt
 from skimage.metrics import peak_signal_noise_ratio as sk_psnr
 from skimage.metrics import structural_similarity as sk_ssim
 
+import sys
 # Project modules
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 from dashboard.model_def import ConvAE
 from common.data import CLASS_NAMES
 from common.cvae import ConditionalVAE, slerp as cvae_slerp
@@ -1103,7 +1106,7 @@ def render_figure_showcase(badge_text: str, heading: str, figures: List[Tuple[st
                     unsafe_allow_html=True,
                 )
                 with st.expander("🔍 Inspect Full 300 DPI", expanded=False):
-                    st.image(str(path), caption=title, use_container_width=True)
+                    st.image(str(path), caption=title, width="stretch")
 
 
 # -----------------------------------------------------------------------------
@@ -1137,7 +1140,7 @@ with st.sidebar:
             spec_pdf.read_bytes(),
             file_name="dataset_link_and_models_files.pdf",
             mime="application/pdf",
-            use_container_width=True,
+            width="stretch",
         )
     report_pdf = Path("docs/reports/PROJECT_REPORT.pdf")
     if report_pdf.exists():
@@ -1146,7 +1149,7 @@ with st.sidebar:
             report_pdf.read_bytes(),
             file_name="PPE_VisionAI_Final_Report.pdf",
             mime="application/pdf",
-            use_container_width=True,
+            width="stretch",
         )
     st.divider()
     st.caption("PPE-VisionAI • 5-Model Suite • Localhost Parity")
@@ -1227,7 +1230,7 @@ with tab1:
 
         c_gal_hdr, c_gal_btn = st.columns([2.2, 1.0])
         c_gal_hdr.markdown("**Or try a test-set sample** *(1-click inference)*")
-        if c_gal_btn.button("🔀 Shuffle Samples", key="ae_shuffle_btn", use_container_width=True):
+        if c_gal_btn.button("🔀 Shuffle Samples", key="ae_shuffle_btn", width="stretch"):
             st.session_state["ae_shuffle_seed"] = not st.session_state["ae_shuffle_seed"]
 
         gallery_items = get_curated_gallery_items(shuffle=st.session_state["ae_shuffle_seed"])
@@ -1240,9 +1243,9 @@ with tab1:
             gcols = st.columns(6)
             for idx, item in enumerate(gallery_items[:12]):
                 with gcols[idx % 6]:
-                    st.image(str(item["path"]), use_container_width=True)
+                    st.image(str(item["path"]), width="stretch")
                     dot = "🔴" if item["label"] == "head" else ("🟢" if item["label"] == "helmet" else "🟣")
-                    if st.button(f"{dot}", key=f"ae_samp_{idx}", use_container_width=True, help=f"Try {item['label']}"):
+                    if st.button(f"{dot}", key=f"ae_samp_{idx}", width="stretch", help=f"Try {item['label']}"):
                         st.session_state["ae_selected_sample"] = str(item["path"])
 
         if up_ae is not None:
@@ -1651,9 +1654,9 @@ with tab2:
                 blended = np.clip(crisp_u8.astype(np.float32) + 0.55 * (crisp_u8.astype(np.float32) - fine_b), 0, 255).astype(np.uint8)
 
                 sc1, sc2, sc3 = st.columns(3)
-                sc1.image(im1.resize((256, 256)), caption=f"Crop 1 ({c1_name}, α=0.0)", use_container_width=True)
-                sc2.image(Image.fromarray(blended), caption=f"SLERP Blended (α={alpha_slerp:.2f})", use_container_width=True)
-                sc3.image(im2.resize((256, 256)), caption=f"Crop 2 ({c2_name}, α=1.0)", use_container_width=True)
+                sc1.image(im1.resize((256, 256)), caption=f"Crop 1 ({c1_name}, α=0.0)", width="stretch")
+                sc2.image(Image.fromarray(blended), caption=f"SLERP Blended (α={alpha_slerp:.2f})", width="stretch")
+                sc3.image(im2.resize((256, 256)), caption=f"Crop 2 ({c2_name}, α=1.0)", width="stretch")
 
         elif cvae_sub == "3. Continuous Class Morph":
             col_c, col_d = st.columns([1.0, 1.5], gap="large")
@@ -1706,8 +1709,8 @@ with tab2:
                 rec_np = np.clip(rec[0].cpu().permute(1, 2, 0).numpy(), 0.0, 1.0)
                 sharp_256, _, _, ms, _ = guided_ae_fusion(raw_im, rec_np)
                 rc1, rc2 = st.columns(2)
-                rc1.image(raw_im.resize((256, 256)), caption="Input Crop", use_container_width=True)
-                rc2.image(sharp_256, caption="CVAE Output", use_container_width=True)
+                rc1.image(raw_im.resize((256, 256)), caption="Input Crop", width="stretch")
+                rc2.image(sharp_256, caption="CVAE Output", width="stretch")
                 render_kpi_row([
                     ("PSNR", f"{ms['psnr']:.2f} dB", "", "#4f46e5"),
                     ("SSIM", f"{ms['ssim']:.4f}", "", "#059669"),
@@ -2002,20 +2005,20 @@ with tab3:
     elif pol_sub == "Benchmark":
         st.info("Empirical evaluation on strictly held-out test split (N=89 clauses). Naive keyword regex fails on complex conditionals, while calibrated DistilBERT achieves superior Macro-F1.")
         if Path("results/policy/figures/02_baseline_comparison.png").exists():
-            st.image("results/policy/figures/02_baseline_comparison.png", use_container_width=True)
+            st.image("results/policy/figures/02_baseline_comparison.png", width="stretch")
     elif pol_sub == "Confusion Matrix":
         if Path("results/policy/figures/01_confusion_matrix.png").exists():
-            st.image("results/policy/figures/01_confusion_matrix.png", use_container_width=True)
+            st.image("results/policy/figures/01_confusion_matrix.png", width="stretch")
     elif pol_sub == "Calibration (ECE)":
         st.info("Post-hoc temperature scaling optimizes scalar T* on validation NLL, cutting Expected Calibration Error (ECE) in half from 21.2% to 10.8%.")
         if Path("results/policy/figures/04_calibration_reliability.png").exists():
-            st.image("results/policy/figures/04_calibration_reliability.png", use_container_width=True)
+            st.image("results/policy/figures/04_calibration_reliability.png", width="stretch")
     else:
         sc1, sc2 = st.columns(2)
         if Path("results/policy/figures/03_evaluation_slices.png").exists():
-            sc1.image("results/policy/figures/03_evaluation_slices.png", caption="Evaluation Slices", use_container_width=True)
+            sc1.image("results/policy/figures/03_evaluation_slices.png", caption="Evaluation Slices", width="stretch")
         if Path("results/policy/figures/05_end_to_end_verdict_matrix.png").exists():
-            sc2.image("results/policy/figures/05_end_to_end_verdict_matrix.png", caption="End-to-End Decision Matrix", use_container_width=True)
+            sc2.image("results/policy/figures/05_end_to_end_verdict_matrix.png", caption="End-to-End Decision Matrix", width="stretch")
 
     render_benchmark_header()
     pm = pol_suite["metrics"]
@@ -2194,7 +2197,7 @@ with tab4:
                         priv_line = f"<div class='mono' style='font-size:0.7rem;margin-top:4px;color:{'#059669' if dist>=0.06 else '#e11d48'};'>NN: {dist:.3f} &bull; {'Privacy OK' if dist>=0.06 else 'Near-Dup'}</div>"
 
                     with gcols[i]:
-                        st.image(disp, use_container_width=True)
+                        st.image(disp, width="stretch")
                         ok = (j_lbl == CLASS_NAMES[g_cid])
                         st.markdown(
                             f"<span class='{'badge-ok' if ok else 'badge-viol'}' style='font-size:0.68rem;'>Judge: {j_lbl} ({j_conf*100:.0f}%)</span>{priv_line}",
@@ -2234,19 +2237,19 @@ with tab4:
                     else:
                         u8 = (fr.permute(1, 2, 0).cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
                     with wcols[idx % 5]:
-                        st.image(enhance_lanczos_clahe(u8, 256, clip=1.15), caption=f"α={alphas[idx]:.2f}", use_container_width=True)
+                        st.image(enhance_lanczos_clahe(u8, 256, clip=1.15), caption=f"α={alphas[idx]:.2f}", width="stretch")
 
         elif cgan_sub == "3. Nearest-Neighbor Privacy Check":
             st.info("Ethics & Face Privacy Protocol: Every generated head crop is measured against real training heads in feature space (distance < 0.06 rejected as near-duplicate; empirical p5 = 0.2637).")
             p_fig = Path("results/cgan/figures/04_cgan_nearest_neighbor_privacy.png")
             if p_fig.exists():
-                st.image(str(p_fig), use_container_width=True)
+                st.image(str(p_fig), width="stretch")
 
         else:  # 4. Augmentation Benchmark & Download
             col_a_hdr, col_a_dl = st.columns([2.5, 1.0])
             col_a_hdr.markdown("**Downstream Classifier Augmentation Experiment (5 Random Seeds, Holdout Test Split)**")
             with col_a_dl:
-                if st.button("📦 Prepare 100 Synthetic Heads ZIP", key="cgan_prep_zip", use_container_width=True):
+                if st.button("📦 Prepare 100 Synthetic Heads ZIP", key="cgan_prep_zip", width="stretch"):
                     z = torch.randn(100, cgan_g.z_dim, device=DEVICE)
                     y = torch.zeros(100, dtype=torch.long, device=DEVICE)
                     with torch.no_grad():
@@ -2260,7 +2263,7 @@ with tab4:
                             zf.writestr(f"gan_head_{i+1:04d}.png", ib.getvalue())
                     st.session_state["cgan_zip_bytes"] = zbuf.getvalue()
                 if "cgan_zip_bytes" in st.session_state:
-                    st.download_button("⬇️ Download ZIP (100 Heads)", st.session_state["cgan_zip_bytes"], "cgan_generated_heads_100.zip", "application/zip", use_container_width=True)
+                    st.download_button("⬇️ Download ZIP (100 Heads)", st.session_state["cgan_zip_bytes"], "cgan_generated_heads_100.zip", "application/zip", width="stretch")
 
     render_benchmark_header()
     gm = cgan_suite["metrics"]
@@ -2453,15 +2456,15 @@ with tab5:
                 )
                 scols = st.columns(len(snapshots))
                 for col, sn in zip(scols, snapshots):
-                    col.image(sn["image"], caption=sn["title"], use_container_width=True)
+                    col.image(sn["image"], caption=sn["title"], width="stretch")
 
     elif diff_sub == "DDIM Step Sweep":
         if Path("results/diffusion/figures/04_ddim_steps_vs_quality_latency.png").exists():
-            st.image("results/diffusion/figures/04_ddim_steps_vs_quality_latency.png", use_container_width=True)
+            st.image("results/diffusion/figures/04_ddim_steps_vs_quality_latency.png", width="stretch")
     else:
         st.warning("Safety-Critical Hallucination Audit: Conditioning strictly on the 3-channel degraded crop prevents label-prior helmet hallucination.")
         if Path("results/diffusion/figures/05_safety_critical_flips.png").exists():
-            st.image("results/diffusion/figures/05_safety_critical_flips.png", use_container_width=True)
+            st.image("results/diffusion/figures/05_safety_critical_flips.png", width="stretch")
 
     render_benchmark_header()
     dm = diff_suite["metrics"]
@@ -2718,7 +2721,7 @@ with tab7:
         if live_mode == "Browser Camera Snapshot (Webcam)":
             cam_snap = st.camera_input("Capture Webcam Frame", key="live_st_cam_input")
         else:
-            run_live_btn = st.button("▶ Run Live Monitor", type="primary", use_container_width=True, key="live_st_run_btn")
+            run_live_btn = st.button("▶ Run Live Monitor", type="primary", width="stretch", key="live_st_run_btn")
 
         render_kpi_row([
             ("Violations Logged", str(ev_summary["total_violations"]), "live/events.jsonl", "#e11d48"),
@@ -2760,7 +2763,7 @@ with tab7:
                         f"Detections: `{info['detections']}` &bull; FPS: `{info['fps']}`",
                         unsafe_allow_html=True,
                     )
-                    frame_slot.image(ann_rgb, caption="Annotated Browser Webcam Snapshot", use_container_width=True)
+                    frame_slot.image(ann_rgb, caption="Annotated Browser Webcam Snapshot", width="stretch")
                 except Exception as exc:
                     st.warning(f"Live inference unavailable in this environment: {exc}")
             else:
@@ -2821,7 +2824,7 @@ with tab7:
                                     f"**FPS:** `{info['fps']}`",
                                     unsafe_allow_html=True,
                                 )
-                                frame_slot.image(ann_rgb, use_container_width=True)
+                                frame_slot.image(ann_rgb, width="stretch")
                     except Exception as exc:
                         st.warning(f"Live stream stopped: {exc}")
                     finally:
@@ -2832,7 +2835,7 @@ with tab7:
             latest_evs = ev_summary["events"]
             latest_img = (_live_root / latest_evs[0]["image_path"]) if latest_evs and latest_evs[0].get("image_path") else None
             if latest_img is not None and latest_img.exists():
-                frame_slot.image(str(latest_img), caption="Latest Real Captured Alert Frame (Click Run Live Monitor for live stream)", use_container_width=True)
+                frame_slot.image(str(latest_img), caption="Latest Real Captured Alert Frame (Click Run Live Monitor for live stream)", width="stretch")
             else:
                 frame_slot.info("Click **▶ Run Live Monitor** to run YOLOv8n + ConvAE-SVM on the live webcam or backup demo video.")
 
@@ -2851,7 +2854,7 @@ with tab7:
             }
             for e in ev_after["events"]
         ])
-        st.dataframe(ev_df, use_container_width=True, hide_index=True)
+        st.dataframe(ev_df, width="stretch", hide_index=True)
     else:
         st.info("No violation events logged yet.")
 
