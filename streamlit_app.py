@@ -2672,10 +2672,15 @@ with tab7:
         ],
     )
 
-    from live.alerts import read_events, DEFAULT_LOG_PATH
-
     _live_root = Path(__file__).resolve().parent
-    ev_summary = read_events(limit=20, log_path=DEFAULT_LOG_PATH)
+    try:
+        from live.alerts import read_events, DEFAULT_LOG_PATH
+        ev_summary = read_events(limit=20, log_path=DEFAULT_LOG_PATH)
+    except Exception:
+        DEFAULT_LOG_PATH = _live_root / "live" / "events.jsonl"
+        ev_summary = {"total_violations": 0, "events": []}
+        def read_events(limit=20, log_path=DEFAULT_LOG_PATH):
+            return {"total_violations": 0, "events": []}
     tg_ready = bool(os.environ.get("TELEGRAM_BOT_TOKEN", "").strip() and os.environ.get("TELEGRAM_CHAT_ID", "").strip())
 
     col_live_ctrl, col_live_feed = st.columns([5, 7], gap="large")

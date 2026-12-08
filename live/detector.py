@@ -29,7 +29,7 @@ class PersonDetector:
     ):
         if model_path is None:
             local_weights = LIVE_DIR / "yolov8n.pt"
-            model_path = str(local_weights) if local_weights.exists() else "yolov8n.pt"
+            model_path = str(local_weights) if (local_weights.exists() and local_weights.stat().st_size > 100_000) else "yolov8n.pt"
 
         self.device = "cuda:0" if torch.cuda.is_available() else "cpu"
         self.conf = float(conf)
