@@ -418,10 +418,12 @@ def class_morph(req: ClassMorphRequest):
             emb_interp = (1.0 - alpha) * emb0 + alpha * emb1
             recon = cvae_model.decode(z_morph, emb_interp)
 
-        # Structural high-frequency edge detail transfer
+        # Structural high-frequency edge detail transfer attenuated at midpoint to prevent double-exposure ghosting
         hf0 = cvae_exemplar_bank[c0]["crops"][idx0].to(device) - cvae_exemplar_bank[c0]["recons"][idx0].to(device)
         hf1 = cvae_exemplar_bank[c1]["crops"][idx1].to(device) - cvae_exemplar_bank[c1]["recons"][idx1].to(device)
-        hf_morph = (1.0 - alpha) * hf0 + alpha * hf1
+        w0 = max(0.0, 1.0 - 1.35 * alpha)
+        w1 = max(0.0, 1.35 * alpha - 0.35)
+        hf_morph = w0 * hf0 + w1 * hf1
 
         crisp = torch.clamp(recon[0] + 0.85 * hf_morph, 0.0, 1.0)
         img_url = tensor_to_base64_png(crisp, upscale=256, sharpen=True)

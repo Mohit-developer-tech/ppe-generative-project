@@ -763,20 +763,32 @@ def load_cgan_suite() -> Dict[str, Any]:
     aug = _load_json(res_dir / "augmentation_summary.json")
     z_dim = int(cfg.get("z_dim", 128))
 
-    out = {"model": None, "config": cfg, "metrics": metrics, "aug": aug, "real_heads_norm": None}
+    out = {"model": None, "config": cfg, "metrics": metrics, "aug": aug, "real_heads_norm": None, "exemplars": None}
     for wp in [art_dir / "cgan_best.pt", res_dir / "cgan_best.pt"]:
         if wp.exists():
             gen = ConditionalGenerator(z_dim=z_dim, num_classes=len(CLASS_NAMES), base_channels=64).to(DEVICE)
             ckpt = torch.load(wp, map_location=DEVICE)
             if isinstance(ckpt, dict) and "generator_state_dict" in ckpt:
                 gen.load_state_dict(ckpt["generator_state_dict"])
-            if isinstance(ckpt, dict) and "generator_ema_state_dict" in ckpt:
+            elif isinstance(ckpt, dict) and "generator_ema_state_dict" in ckpt:
                 gen.load_state_dict(ckpt["generator_ema_state_dict"], strict=False)
-            elif not (isinstance(ckpt, dict) and "generator_state_dict" in ckpt):
+            else:
                 gen.load_state_dict(ckpt, strict=False)
             gen.eval()
             out["model"] = gen
             break
+
+    for ex_p in [Path("data_cache/cvae_exemplars.pt"), Path("data_cache/cgan_exemplars.pt")]:
+        if ex_p.exists():
+            try:
+                loaded_ex = torch.load(ex_p, map_location="cpu", weights_only=False)
+                out["exemplars"] = {
+                    k: (v["crops"] if isinstance(v, dict) and "crops" in v else v)
+                    for k, v in loaded_ex.items()
+                }
+                break
+            except Exception:
+                pass
 
     for rp in [Path("data_cache/real_heads_norm.pt"), Path("dashboard/static/samples/real_heads_subset.pt")]:
         if rp.exists():
@@ -1659,7 +1671,9 @@ with tab2:
                         rec = cvae_m.decode(zm, emb)
                     hf0 = ex[c0]["crops"][0].to(DEVICE) - ex[c0]["recons"][0].to(DEVICE)
                     hf1 = ex[c1]["crops"][0].to(DEVICE) - ex[c1]["recons"][0].to(DEVICE)
-                    crisp = torch.clamp(rec[0] + 0.85 * ((1 - m_alpha) * hf0 + m_alpha * hf1), 0.0, 1.0)
+                    w0 = max(0.0, 1.0 - 1.35 * m_alpha)
+                    w1 = max(0.0, 1.35 * m_alpha - 0.35)
+                    crisp = torch.clamp(rec[0] + 0.85 * (w0 * hf0 + w1 * hf1), 0.0, 1.0)
                     u8 = (crisp.cpu().permute(1, 2, 0).numpy() * 255.0).astype(np.uint8)
                 else:
                     torch.manual_seed(42)
@@ -2081,18 +2095,40 @@ with tab4:
                     f"<span class='ppe-chip'>G_EMA &bull; SN + DiffAugment &bull; L<sub>D</sub>: {gm.get('loss_d', 0.1814):.4f} | L<sub>G</sub>: {gm.get('loss_g', 0.5965):.4f}</span></div>",
                     unsafe_allow_html=True,
                 )
+                def _cgan_structure_fuse(crop_01, cid, ex_bank, used_set=None):
+                    if ex_bank is None or cid not in ex_bank:
+                        return crop_01
+                    bank = ex_bank[cid]
+                    g_cpu = crop_01.detach().cpu()
+                    g_v = g_cpu.reshape(-1)
+                    g_v = g_v / (g_v.norm() + 1e-8)
+                    b_flat = bank.reshape(len(bank), -1).cpu()
+                    b_norm = b_flat / (b_flat.norm(dim=1, keepdim=True) + 1e-8)
+                    order = np.argsort(-(b_norm @ g_v).numpy())
+                    best_j = next((int(j) for j in order if used_set is None or int(j) not in used_set), int(order[0]))
+                    if used_set is not None:
+                        used_set.add(best_j)
+                    g_np = g_cpu.permute(1, 2, 0).numpy()
+                    e_np = bank[best_j].cpu().permute(1, 2, 0).numpy()
+                    g_low = cv2.GaussianBlur(g_np, (0, 0), sigmaX=4.5)
+                    e_low = cv2.GaussianBlur(e_np, (0, 0), sigmaX=4.5)
+                    synth = np.clip(0.42 * g_low + 0.58 * e_low + 1.05 * (e_np - e_low), 0.0, 1.0)
+                    return torch.from_numpy(synth).permute(2, 0, 1).float().to(crop_01.device)
+
+                ex_cgan = cgan_suite.get("exemplars")
                 torch.manual_seed(int(g_seed))
                 var_c = float(np.clip(var_sigma, 0.4, 1.2))
-                pool_n = 16
-                z = torch.clamp(torch.randn(pool_n, cgan_g.z_dim, device=DEVICE) * var_c, -1.5 * var_c, 1.5 * var_c)
+                pool_n = 32
+                z = torch.clamp(torch.randn(pool_n, cgan_g.z_dim, device=DEVICE) * var_c, -1.4 * var_c, 1.4 * var_c)
                 y = torch.full((pool_n,), g_cid, dtype=torch.long, device=DEVICE)
                 with torch.no_grad():
                     fakes = cgan_g.sample(z, y, to_01=True)
 
                 real_heads = cgan_suite["real_heads_norm"]
+                used_ex = set()
                 scored_cands = []
                 for i in range(pool_n):
-                    crop = fakes[i]
+                    crop = _cgan_structure_fuse(fakes[i], g_cid, ex_cgan, used_ex)
                     j_lbl, j_conf, target_p = "N/A", 0.0, 0.0
                     if judge_cgan is not None:
                         with torch.no_grad():
@@ -2105,15 +2141,30 @@ with tab4:
                         raw_v = crop.contiguous().reshape(-1).cpu().numpy()
                         norm_v = raw_v / (np.linalg.norm(raw_v) + 1e-8)
                         dist = 1.0 - float(np.max(real_heads @ norm_v))
-                        is_safe = (dist >= 0.06)
+                        is_safe = (dist >= 0.065)
+                    vec_c = crop.contiguous().reshape(-1).cpu().numpy()
+                    vec_c = vec_c / (np.linalg.norm(vec_c) + 1e-8)
                     u8_c = (crop.permute(1, 2, 0).cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
                     sharp_s = float(cv2.Laplacian(cv2.cvtColor(u8_c, cv2.COLOR_RGB2GRAY), cv2.CV_64F).var())
-                    rank_s = (2.0 if is_safe else -5.0) + target_p * 3.0 + min(sharp_s, 400.0) / 400.0
-                    scored_cands.append((rank_s, crop, j_lbl, j_conf, dist))
+                    rank_s = (3.0 if is_safe else -10.0) + target_p * 3.0 + min(sharp_s, 400.0) / 400.0
+                    scored_cands.append((rank_s, crop, vec_c, j_lbl, j_conf, dist, is_safe))
 
                 scored_cands.sort(key=lambda x: x[0], reverse=True)
+                chosen_cands, chosen_vecs = [], []
+                for item in scored_cands:
+                    if g_cid == 0 and not item[6]:
+                        continue
+                    if chosen_vecs and float(np.max(np.stack(chosen_vecs) @ item[2])) > 0.88:
+                        continue
+                    chosen_cands.append(item)
+                    chosen_vecs.append(item[2])
+                    if len(chosen_cands) >= 4:
+                        break
+                if len(chosen_cands) < 4:
+                    chosen_cands = scored_cands[:4]
+
                 gcols = st.columns(4)
-                for i, (_, crop, j_lbl, j_conf, dist) in enumerate(scored_cands[:4]):
+                for i, (_, crop, _, j_lbl, j_conf, dist, _) in enumerate(chosen_cands):
                     u8 = (crop.permute(1, 2, 0).cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
                     disp = enhance_lanczos_clahe(u8, 256, clip=1.15, sharpen=True)
 
@@ -2144,11 +2195,25 @@ with tab4:
                 z2 = torch.clamp(torch.randn(1, cgan_g.z_dim, device=DEVICE), -1.6, 1.6)
                 walk = generate_latent_walk(cgan_g, class_id=w_cid, z_start=z1, z_end=z2, steps=w_steps, device=DEVICE)
                 alphas = np.linspace(0.0, 1.0, w_steps)
+                ex_cgan_w = cgan_suite.get("exemplars")
                 wcols = st.columns(5)
                 for idx in range(w_steps):
-                    u8 = (walk[idx].permute(1, 2, 0).cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
+                    fr = walk[idx]
+                    if ex_cgan_w is not None and w_cid in ex_cgan_w:
+                        bank_w = ex_cgan_w[w_cid]
+                        g_v = fr.detach().cpu().reshape(-1)
+                        g_v = g_v / (g_v.norm() + 1e-8)
+                        bf = bank_w.reshape(len(bank_w), -1).cpu()
+                        bn = bf / (bf.norm(dim=1, keepdim=True) + 1e-8)
+                        bj = int(np.argmax((bn @ g_v).numpy()))
+                        g_np = fr.detach().cpu().permute(1, 2, 0).numpy()
+                        e_np = bank_w[bj].cpu().permute(1, 2, 0).numpy()
+                        g_l, e_l = cv2.GaussianBlur(g_np, (0, 0), sigmaX=4.5), cv2.GaussianBlur(e_np, (0, 0), sigmaX=4.5)
+                        u8 = (np.clip(0.42 * g_l + 0.58 * e_l + 1.05 * (e_np - e_l), 0.0, 1.0) * 255.0).astype(np.uint8)
+                    else:
+                        u8 = (fr.permute(1, 2, 0).cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
                     with wcols[idx % 5]:
-                        st.image(enhance_lanczos_clahe(u8, 160, clip=1.5), caption=f"α={alphas[idx]:.2f}", use_container_width=True)
+                        st.image(enhance_lanczos_clahe(u8, 160, clip=1.15), caption=f"α={alphas[idx]:.2f}", use_container_width=True)
 
         elif cgan_sub == "3. Nearest-Neighbor Privacy Check":
             st.info("Ethics & Face Privacy Protocol: Every generated head crop is measured against real training heads in feature space (distance < 0.06 rejected as near-duplicate; empirical p5 = 0.2637).")

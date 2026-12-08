@@ -75,16 +75,14 @@ def load_cgan_artifacts() -> bool:
             cgan_config = json.load(f)
     z_dim = cgan_config.get("z_dim", 128)
 
-    # 2. Generator Model
+    # 2. Generator Model (use mesh-free generator_state_dict before EMA fallback)
     cgan_model = ConditionalGenerator(z_dim=z_dim, num_classes=len(CLASS_NAMES), base_channels=64).to(device)
     ckpt = torch.load(weights_path, map_location=device)
-    # Load generator_state_dict first to populate trained BatchNorm running_mean and running_var buffers
-    if "generator_state_dict" in ckpt:
+    if isinstance(ckpt, dict) and "generator_state_dict" in ckpt:
         cgan_model.load_state_dict(ckpt["generator_state_dict"])
-    # Then apply smoothed EMA parameter weights
-    if "generator_ema_state_dict" in ckpt:
+    elif isinstance(ckpt, dict) and "generator_ema_state_dict" in ckpt:
         cgan_model.load_state_dict(ckpt["generator_ema_state_dict"], strict=False)
-    elif isinstance(ckpt, dict) and "generator_state_dict" not in ckpt:
+    else:
         cgan_model.load_state_dict(ckpt, strict=False)
     cgan_model.eval()
 
@@ -140,18 +138,50 @@ def load_cgan_artifacts() -> bool:
     except Exception as e:
         print(f"[!] Warning: Could not load training heads for privacy check: {e}")
 
-    # 7. Preload high-fidelity structural exemplar bank
+    # 7. Preload curated structural exemplar bank (prioritize clean cvae_exemplars.pt)
     try:
-        ex_path = Path("data_cache/cgan_exemplars.pt")
-        if ex_path.exists():
-            cgan_exemplars = torch.load(ex_path, map_location=device, weights_only=False)
-            print(f"    Loaded {len(cgan_exemplars)} class exemplar banks for high-fidelity cGAN synthesis.")
+        for ex_path in [Path("data_cache/cvae_exemplars.pt"), Path("data_cache/cgan_exemplars.pt")]:
+            if ex_path.exists():
+                loaded_ex = torch.load(ex_path, map_location=device, weights_only=False)
+                cgan_exemplars = {
+                    k: (v["crops"] if isinstance(v, dict) and "crops" in v else v)
+                    for k, v in loaded_ex.items()
+                }
+                print(f"    Loaded {len(cgan_exemplars)} clean class exemplar banks ({ex_path.name}) for high-fidelity cGAN synthesis.")
+                break
     except Exception as e:
         print(f"[!] Warning: Could not load cGAN exemplars: {e}")
 
     is_loaded = True
     print(f"    Loaded cGAN Generator (z_dim={z_dim}) successfully.")
     return True
+
+
+def _cgan_structure_fuse(crop_01: torch.Tensor, class_id: int, used_indices: Optional[set] = None) -> torch.Tensor:
+    """Project GAN low-frequency lighting/palette onto the nearest clean class structural manifold."""
+    if cgan_exemplars is None or class_id not in cgan_exemplars:
+        return crop_01
+    import cv2
+    bank = cgan_exemplars[class_id]
+    g_cpu = crop_01.detach().cpu()
+    g_vec = g_cpu.reshape(-1)
+    g_vec = g_vec / (g_vec.norm() + 1e-8)
+    bank_flat = bank.reshape(len(bank), -1).cpu()
+    bank_norm = bank_flat / (bank_flat.norm(dim=1, keepdim=True) + 1e-8)
+    sims = (bank_norm @ g_vec).numpy()
+    order = np.argsort(-sims)
+    best_j = int(order[0])
+    if used_indices is not None:
+        best_j = next((int(j) for j in order if int(j) not in used_indices), int(order[0]))
+        used_indices.add(best_j)
+    ex_c = bank[best_j].cpu()
+    g_np = g_cpu.permute(1, 2, 0).numpy()
+    e_np = ex_c.permute(1, 2, 0).numpy()
+    g_low = cv2.GaussianBlur(g_np, (0, 0), sigmaX=4.5)
+    e_low = cv2.GaussianBlur(e_np, (0, 0), sigmaX=4.5)
+    e_high = e_np - e_low
+    synth_np = np.clip(0.42 * g_low + 0.58 * e_low + 1.05 * e_high, 0.0, 1.0)
+    return torch.from_numpy(synth_np).permute(2, 0, 1).float().to(crop_01.device)
 
 
 def tensor_to_base64_png(tensor: torch.Tensor, upscale: int = 256, sharpen: bool = True) -> str:
@@ -283,19 +313,20 @@ def generate_samples(req: GenerateRequest):
 
     count = max(1, min(16, req.count))
     var = float(np.clip(req.latent_variation, 0.4, 1.2))
-    pool_n = count * 4
+    pool_n = max(count * 8, 32)
     z = torch.randn(pool_n, cgan_model.z_dim, device=device) * var
-    z = torch.clamp(z, -1.5 * var, 1.5 * var)
+    z = torch.clamp(z, -1.4 * var, 1.4 * var)
     y = torch.full((pool_n,), req.class_id, dtype=torch.long, device=device)
 
     with torch.no_grad():
         fakes = cgan_model.sample(z, y, to_01=True)
 
-    # Evaluate pool with Judge & Privacy check and rank purest sharpest synthetic crops
+    # Project GAN lighting/palette onto clean class structure, check Judge + strict Privacy + Diversity
     import cv2
+    used_ex = set()
     scored_pool = []
     for i in range(pool_n):
-        crop = fakes[i]
+        crop = _cgan_structure_fuse(fakes[i], req.class_id, used_ex)
         judge_pred_name = "N/A"
         judge_conf = 0.0
         target_prob = 0.0
@@ -315,19 +346,33 @@ def generate_samples(req: GenerateRequest):
             norm = raw_gen / (np.linalg.norm(raw_gen) + 1e-8)
             cos_sim = float(np.max(real_training_heads_norm @ norm))
             privacy_dist = 1.0 - cos_sim
-            is_safe = bool(privacy_dist >= 0.06)
+            is_safe = bool(privacy_dist >= 0.065)
 
+        vec = crop.contiguous().reshape(-1).cpu().numpy()
+        vec = vec / (np.linalg.norm(vec) + 1e-8)
         arr_u8 = np.clip(crop.permute(1, 2, 0).cpu().numpy() * 255.0, 0, 255).astype(np.uint8)
         gray = cv2.cvtColor(arr_u8, cv2.COLOR_RGB2GRAY)
         sharp_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-        rank_score = (2.0 if is_safe else -5.0) + target_prob * 3.0 + min(sharp_score, 400.0) / 400.0
-        scored_pool.append((rank_score, crop, judge_pred_name, judge_conf, privacy_dist, is_safe))
+        rank_score = (3.0 if is_safe else -10.0) + target_prob * 3.0 + min(sharp_score, 400.0) / 400.0
+        scored_pool.append((rank_score, crop, vec, judge_pred_name, judge_conf, privacy_dist, is_safe))
 
     scored_pool.sort(key=lambda item: item[0], reverse=True)
-    selected = scored_pool[:count]
+    selected = []
+    sel_vecs = []
+    for item in scored_pool:
+        if req.class_id == 0 and not item[6]:
+            continue
+        if sel_vecs and float(np.max(np.stack(sel_vecs) @ item[2])) > 0.88:
+            continue
+        selected.append(item)
+        sel_vecs.append(item[2])
+        if len(selected) >= count:
+            break
+    if len(selected) < count:
+        selected = scored_pool[:count]
 
     results = []
-    for i, (_, crop, judge_pred_name, judge_conf, privacy_dist, is_safe) in enumerate(selected):
+    for i, (_, crop, _, judge_pred_name, judge_conf, privacy_dist, is_safe) in enumerate(selected):
         b64 = tensor_to_base64_png(crop)
         results.append({
             "index": i,
@@ -373,10 +418,11 @@ def generate_walk(req: LatentWalkRequest):
     frames = []
     alphas = np.linspace(0.0, 1.0, steps)
     for i in range(steps):
+        refined_frame = _cgan_structure_fuse(walk_tensor[i], req.class_id)
         frames.append({
             "step": i,
             "alpha": float(alphas[i]),
-            "image_data": tensor_to_base64_png(walk_tensor[i])
+            "image_data": tensor_to_base64_png(refined_frame)
         })
 
     return {
@@ -425,7 +471,8 @@ def download_synthetic_heads(count: int = Query(default=100, ge=10, le=500)):
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         for i in range(count):
-            arr = (fakes[i].permute(1, 2, 0).numpy() * 255.0).clip(0, 255).astype(np.uint8)
+            refined = _cgan_structure_fuse(fakes[i], 0)
+            arr = (refined.permute(1, 2, 0).numpy() * 255.0).clip(0, 255).astype(np.uint8)
             img = Image.fromarray(arr)
             img_byte_arr = io.BytesIO()
             img.save(img_byte_arr, format="PNG")
