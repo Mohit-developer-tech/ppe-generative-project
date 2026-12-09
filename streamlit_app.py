@@ -861,6 +861,19 @@ def load_diffusion_suite() -> Dict[str, Any]:
 # -----------------------------------------------------------------------------
 # Shared Image, Sample, Inference & UI Helpers
 # -----------------------------------------------------------------------------
+PLACEHOLDER_SITE_PATH = Path("dashboard/static/assets/placeholder_site.jpg")
+
+
+def get_placeholder_site_image(size: Optional[Tuple[int, int]] = None) -> Image.Image:
+    if PLACEHOLDER_SITE_PATH.exists():
+        img = Image.open(PLACEHOLDER_SITE_PATH).convert("RGB")
+    else:
+        img = Image.new("RGB", (640, 480), color=(30, 41, 59))
+    if size is not None:
+        img = img.resize(size, Image.Resampling.LANCZOS)
+    return img
+
+
 def get_sample_paths(cls_name: str) -> List[Path]:
     for base in [Path("dashboard/static/samples") / cls_name, Path("crops_64/test") / cls_name]:
         if base.exists():
@@ -1258,7 +1271,7 @@ with tab1:
         elif st.session_state.get("ae_selected_sample") and Path(st.session_state["ae_selected_sample"]).exists():
             cropped_pil = Image.open(st.session_state["ae_selected_sample"]).convert("RGB")
         else:
-            cropped_pil = Image.new("RGB", (64, 64), color=(110, 130, 150))
+            cropped_pil = get_placeholder_site_image((64, 64))
 
         st.image(cropped_pil.resize((220, 220), Image.Resampling.LANCZOS), caption="Selected Single-Item Crop Box (64×64 input)", width=210)
         st.markdown(
@@ -1624,7 +1637,7 @@ with tab2:
                     if up is not None:
                         return Image.open(up).convert("RGB")
                     paths = get_sample_paths(cls_n)
-                    return Image.open(paths[0]).convert("RGB") if paths else Image.new("RGB", (64, 64), (120, 130, 140))
+                    return Image.open(paths[0]).convert("RGB") if paths else get_placeholder_site_image((64, 64))
 
                 im1 = _load_or_default(f1_up, c1_name)
                 im2 = _load_or_default(f2_up, c2_name)
@@ -1700,7 +1713,7 @@ with tab2:
                     raw_im = Image.open(r_up).convert("RGB")
                 else:
                     ps = get_sample_paths(r_cls)
-                    raw_im = Image.open(ps[0]).convert("RGB") if ps else Image.new("RGB", (64, 64), (120, 130, 140))
+                    raw_im = Image.open(ps[0]).convert("RGB") if ps else get_placeholder_site_image((64, 64))
                 t = transforms.ToTensor()(raw_im.resize((64, 64), Image.Resampling.LANCZOS)).unsqueeze(0).to(DEVICE)
                 ci = CLASS_NAMES.index(r_cls)
                 with torch.no_grad():
@@ -1798,7 +1811,7 @@ with tab3:
                 vis_pil = Image.open(vis_up).convert("RGB").resize((64, 64))
             else:
                 paths = get_sample_paths(vis_cls)
-                vis_pil = Image.open(paths[0]).convert("RGB").resize((64, 64)) if paths else Image.new("RGB", (64, 64), (130, 140, 150))
+                vis_pil = Image.open(paths[0]).convert("RGB").resize((64, 64)) if paths else get_placeholder_site_image((64, 64))
 
             st.markdown("##### 1. Safety Policy Document")
             preset_keys = list(SAMPLE_POLICIES.keys())
@@ -2373,7 +2386,7 @@ with tab5:
                 clean_pil = Image.open(d_up).convert("RGB").resize((64, 64), Image.Resampling.LANCZOS)
             else:
                 ps = get_sample_paths(d_cls)
-                clean_pil = Image.open(ps[0]).convert("RGB").resize((64, 64), Image.Resampling.LANCZOS) if ps else Image.new("RGB", (64, 64), (130, 145, 160))
+                clean_pil = Image.open(ps[0]).convert("RGB").resize((64, 64), Image.Resampling.LANCZOS) if ps else get_placeholder_site_image((64, 64))
 
             clean_t = transforms.ToTensor()(clean_pil).unsqueeze(0).float()
             if d_deg != "none":
@@ -2789,7 +2802,12 @@ with tab7:
                 except Exception as exc:
                     st.warning(f"Live inference unavailable in this environment: {exc}")
             else:
-                frame_slot.info("Take a webcam snapshot on the left to test YOLO + AE-SVM PPE detection live in your browser.")
+                status_slot.markdown("**Status:** Ready &bull; Capture a webcam frame on the left to test live YOLO + AE-SVM PPE detection.")
+                frame_slot.image(
+                    get_placeholder_site_image(),
+                    caption="Site Surveillance Preview — Ready to Capture Webcam Frame",
+                    width="stretch",
+                )
         elif run_live_btn:
             import tempfile
             import cv2
@@ -2860,12 +2878,12 @@ with tab7:
                         if tmp_vid_path and os.path.exists(tmp_vid_path):
                             os.unlink(tmp_vid_path)
         else:
-            latest_evs = ev_summary["events"]
-            latest_img = (_live_root / latest_evs[0]["image_path"]) if latest_evs and latest_evs[0].get("image_path") else None
-            if latest_img is not None and latest_img.exists():
-                frame_slot.image(str(latest_img), caption="Latest Real Captured Alert Frame (Click Run Live Monitor for live stream)", width="stretch")
-            else:
-                frame_slot.info("Click **▶ Run Live Monitor** to run YOLOv8n + ConvAE-SVM on the live webcam or backup demo video.")
+            status_slot.markdown("**Status:** Ready &bull; Click **Run Live Monitor** to test YOLOv8n + ConvAE-SVM on webcam or backup video.")
+            frame_slot.image(
+                get_placeholder_site_image(),
+                caption="Site Surveillance Preview — Ready for Live PPE Monitoring",
+                width="stretch",
+            )
 
     # Refresh events table below stream controls
     ev_after = read_events(limit=20, log_path=DEFAULT_LOG_PATH)

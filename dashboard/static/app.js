@@ -1221,17 +1221,17 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="lg:col-span-7 bg-slate-50 dark:bg-slate-800/40 rounded-2xl p-6 sm:p-8 border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center min-h-[300px]">
               <div class="flex flex-wrap sm:flex-nowrap items-center justify-center gap-4 sm:gap-6 w-full">
                 <div class="text-center flex-1 max-w-[200px]">
-                  <div id="cvae-slerp-orig1" class="w-full aspect-square rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-xs text-slate-400 shadow-sm overflow-hidden p-1">Crop 1</div>
+                  <div id="cvae-slerp-orig1" class="w-full aspect-square rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-xs text-slate-400 shadow-sm overflow-hidden p-1"><img src="/static/assets/placeholder_site.jpg" alt="Crop 1 Preview" class="w-full h-full object-cover rounded-xl"></div>
                   <span class="text-xs font-semibold text-slate-500 mt-2 block">&alpha; = 0.0</span>
                 </div>
                 <span class="text-indigo-600 dark:text-indigo-400 font-bold text-xl sm:text-2xl shrink-0">&rarr;</span>
                 <div class="text-center flex-1 max-w-[220px]">
-                  <div id="cvae-slerp-result" class="w-full aspect-square rounded-2xl border-2 border-indigo-500 bg-white dark:bg-slate-800 flex items-center justify-center text-xs text-indigo-600 font-bold shadow-lg ring-4 ring-indigo-500/10 overflow-hidden p-1">SLERP Blended</div>
+                  <div id="cvae-slerp-result" class="w-full aspect-square rounded-2xl border-2 border-indigo-500 bg-white dark:bg-slate-800 flex items-center justify-center text-xs text-indigo-600 font-bold shadow-lg ring-4 ring-indigo-500/10 overflow-hidden p-1"><img src="/static/assets/placeholder_site.jpg" alt="SLERP Preview" class="w-full h-full object-cover rounded-xl"></div>
                   <span id="cvae-slerp-result-label" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 mt-2 block">&alpha; = 0.50</span>
                 </div>
                 <span class="text-indigo-600 dark:text-indigo-400 font-bold text-xl sm:text-2xl shrink-0">&rarr;</span>
                 <div class="text-center flex-1 max-w-[200px]">
-                  <div id="cvae-slerp-orig2" class="w-full aspect-square rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-xs text-slate-400 shadow-sm overflow-hidden p-1">Crop 2</div>
+                  <div id="cvae-slerp-orig2" class="w-full aspect-square rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-xs text-slate-400 shadow-sm overflow-hidden p-1"><img src="/static/assets/placeholder_site.jpg" alt="Crop 2 Preview" class="w-full h-full object-cover rounded-xl"></div>
                   <span class="text-xs font-semibold text-slate-500 mt-2 block">&alpha; = 1.0</span>
                 </div>
               </div>
@@ -1273,7 +1273,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
             <div class="lg:col-span-7 bg-slate-50 dark:bg-slate-800/40 rounded-2xl p-6 sm:p-8 border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center min-h-[300px]">
               <div id="cvae-morph-result" class="w-52 h-52 sm:w-60 sm:h-60 rounded-2xl border-2 border-indigo-500 bg-white dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-indigo-600 shadow-lg ring-4 ring-indigo-500/10 overflow-hidden p-1.5">
-                Morphed Crop
+                <img src="/static/assets/placeholder_site.jpg" alt="Morphed Preview" class="w-full h-full object-cover rounded-xl">
               </div>
               <span id="cvae-morph-status" class="text-xs font-bold text-slate-700 dark:text-slate-300 mt-3">head &rarr; helmet (&alpha; = 0.50)</span>
             </div>
@@ -1301,12 +1301,12 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="lg:col-span-7 bg-slate-50 dark:bg-slate-800/40 rounded-2xl p-6 sm:p-8 border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center min-h-[340px]">
               <div class="flex items-center justify-center gap-6 sm:gap-10 w-full max-w-xl">
                 <div class="text-center flex-1 max-w-[240px]">
-                  <div id="cvae-recon-orig" class="w-full aspect-square rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-xs text-slate-400 shadow-sm overflow-hidden p-1.5">Original</div>
+                  <div id="cvae-recon-orig" class="w-full aspect-square rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-xs text-slate-400 shadow-sm overflow-hidden p-1.5"><img src="/static/assets/placeholder_site.jpg" alt="Original Preview" class="w-full h-full object-cover rounded-xl"></div>
                   <span class="text-xs font-bold text-slate-700 dark:text-slate-300 mt-2.5 block">Input Crop</span>
                 </div>
                 <span class="text-indigo-600 dark:text-indigo-400 font-bold text-2xl sm:text-3xl shrink-0">&rarr;</span>
                 <div class="text-center flex-1 max-w-[240px]">
-                  <div id="cvae-recon-output" class="w-full aspect-square rounded-2xl border-2 border-indigo-500 bg-white dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-indigo-600 shadow-lg ring-4 ring-indigo-500/10 overflow-hidden p-1.5">Recon</div>
+                  <div id="cvae-recon-output" class="w-full aspect-square rounded-2xl border-2 border-indigo-500 bg-white dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-indigo-600 shadow-lg ring-4 ring-indigo-500/10 overflow-hidden p-1.5"><img src="/static/assets/placeholder_site.jpg" alt="Recon Preview" class="w-full h-full object-cover rounded-xl"></div>
                   <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400 mt-2.5 block">CVAE Output</span>
                 </div>
               </div>
@@ -1386,10 +1386,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 <span class="text-[10px] px-2 py-0.5 rounded bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 font-mono">G_EMA &bull; SN + DiffAugment &bull; L<sub>D</sub>: 0.1814 | L<sub>G</sub>: 0.5965</span>
               </div>
               <div id="cgan-gen-gallery" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div class="aspect-square rounded-lg border border-dashed border-slate-300 dark:border-slate-600 flex flex-col items-center justify-center bg-white dark:bg-slate-800 p-2 text-center text-xs text-slate-400">Sample 1</div>
-                <div class="aspect-square rounded-lg border border-dashed border-slate-300 dark:border-slate-600 flex flex-col items-center justify-center bg-white dark:bg-slate-800 p-2 text-center text-xs text-slate-400">Sample 2</div>
-                <div class="aspect-square rounded-lg border border-dashed border-slate-300 dark:border-slate-600 flex flex-col items-center justify-center bg-white dark:bg-slate-800 p-2 text-center text-xs text-slate-400">Sample 3</div>
-                <div class="aspect-square rounded-lg border border-dashed border-slate-300 dark:border-slate-600 flex flex-col items-center justify-center bg-white dark:bg-slate-800 p-2 text-center text-xs text-slate-400">Sample 4</div>
+                <div class="aspect-square rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-900 p-1"><img src="/static/assets/placeholder_site.jpg" alt="Placeholder 1" class="w-full h-full object-cover rounded"></div>
+                <div class="aspect-square rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-900 p-1"><img src="/static/assets/placeholder_site.jpg" alt="Placeholder 2" class="w-full h-full object-cover rounded"></div>
+                <div class="aspect-square rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-900 p-1"><img src="/static/assets/placeholder_site.jpg" alt="Placeholder 3" class="w-full h-full object-cover rounded"></div>
+                <div class="aspect-square rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-900 p-1"><img src="/static/assets/placeholder_site.jpg" alt="Placeholder 4" class="w-full h-full object-cover rounded"></div>
               </div>
             </div>
           </div>
@@ -1430,11 +1430,11 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="lg:col-span-7 bg-slate-50 dark:bg-slate-800/40 rounded-xl p-5 border border-slate-200 dark:border-slate-700">
               <span class="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-3">Continuous SLERP Walk Strip</span>
               <div id="cgan-walk-filmstrip" class="grid grid-cols-5 gap-2">
-                <div class="aspect-square rounded border border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center text-[10px] text-slate-400">Step 0</div>
-                <div class="aspect-square rounded border border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center text-[10px] text-slate-400">Step 1</div>
-                <div class="aspect-square rounded border border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center text-[10px] text-slate-400">Step 2</div>
-                <div class="aspect-square rounded border border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center text-[10px] text-slate-400">Step 3</div>
-                <div class="aspect-square rounded border border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center text-[10px] text-slate-400">Step 4</div>
+                <div class="aspect-square rounded border border-slate-200 dark:border-slate-700 overflow-hidden p-0.5"><img src="/static/assets/placeholder_site.jpg" alt="Step 0" class="w-full h-full object-cover rounded"></div>
+                <div class="aspect-square rounded border border-slate-200 dark:border-slate-700 overflow-hidden p-0.5"><img src="/static/assets/placeholder_site.jpg" alt="Step 1" class="w-full h-full object-cover rounded"></div>
+                <div class="aspect-square rounded border border-slate-200 dark:border-slate-700 overflow-hidden p-0.5"><img src="/static/assets/placeholder_site.jpg" alt="Step 2" class="w-full h-full object-cover rounded"></div>
+                <div class="aspect-square rounded border border-slate-200 dark:border-slate-700 overflow-hidden p-0.5"><img src="/static/assets/placeholder_site.jpg" alt="Step 3" class="w-full h-full object-cover rounded"></div>
+                <div class="aspect-square rounded border border-slate-200 dark:border-slate-700 overflow-hidden p-0.5"><img src="/static/assets/placeholder_site.jpg" alt="Step 4" class="w-full h-full object-cover rounded"></div>
               </div>
             </div>
           </div>
@@ -1584,7 +1584,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 text-center shadow-sm">
                   <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">Ground Truth</span>
                   <div class="aspect-square bg-slate-100 dark:bg-slate-800 rounded-lg overflow-hidden flex items-center justify-center border border-slate-200/60 dark:border-slate-700/60">
-                    <img id="diff-img-clean" src="" alt="Clean Reference" class="w-full h-full object-cover">
+                    <img id="diff-img-clean" src="/static/assets/placeholder_site.jpg" alt="Clean Reference" class="w-full h-full object-cover">
                   </div>
                   <span id="diff-cls-clean" class="mt-2 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">-</span>
                 </div>
@@ -1592,7 +1592,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 text-center shadow-sm">
                   <span class="text-[10px] font-bold uppercase tracking-wider text-amber-500 block mb-1.5">Degraded Input</span>
                   <div class="aspect-square bg-slate-100 dark:bg-slate-800 rounded-lg overflow-hidden flex items-center justify-center border border-slate-200/60 dark:border-slate-700/60">
-                    <img id="diff-img-deg" src="" alt="Degraded Crop" class="w-full h-full object-cover">
+                    <img id="diff-img-deg" src="/static/assets/placeholder_site.jpg" alt="Degraded Crop" class="w-full h-full object-cover">
                   </div>
                   <span id="diff-cls-deg" class="mt-2 block text-[11px] font-semibold text-amber-600">-</span>
                 </div>
@@ -1600,7 +1600,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="rounded-xl border border-teal-300 dark:border-teal-800 bg-white dark:bg-slate-900 p-2.5 text-center shadow-sm ring-2 ring-teal-500/20">
                   <span class="text-[10px] font-bold uppercase tracking-wider text-teal-600 block mb-1.5">Diffusion (DDIM)</span>
                   <div class="aspect-square bg-slate-100 dark:bg-slate-800 rounded-lg overflow-hidden flex items-center justify-center border border-teal-200 dark:border-teal-800">
-                    <img id="diff-img-restored" src="" alt="Restored Crop" class="w-full h-full object-cover">
+                    <img id="diff-img-restored" src="/static/assets/placeholder_site.jpg" alt="Restored Crop" class="w-full h-full object-cover">
                   </div>
                   <span id="diff-cls-restored" class="mt-2 block text-[11px] font-bold text-teal-600">-</span>
                 </div>
@@ -1608,7 +1608,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 text-center shadow-sm">
                   <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500 block mb-1.5">Regression U-Net</span>
                   <div class="aspect-square bg-slate-100 dark:bg-slate-800 rounded-lg overflow-hidden flex items-center justify-center border border-slate-200/60 dark:border-slate-700/60">
-                    <img id="diff-img-reg" src="" alt="Regression Baseline" class="w-full h-full object-cover">
+                    <img id="diff-img-reg" src="/static/assets/placeholder_site.jpg" alt="Regression Baseline" class="w-full h-full object-cover">
                   </div>
                   <span id="diff-cls-reg" class="mt-2 block text-[11px] font-semibold text-indigo-600">-</span>
                 </div>
@@ -2253,6 +2253,7 @@ document.addEventListener('DOMContentLoaded', () => {
           genBtn.innerHTML = '<span>⚡ Generate 4 Adversarial Crops</span>';
         }
       });
+      setTimeout(() => genBtn.click(), 60);
     }
 
     // 2. Latent Walk (SLERP) Handlers
