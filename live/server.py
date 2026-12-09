@@ -71,29 +71,23 @@ def _get_engine(
 
 
 def _status_card_jpeg(title: str, subtitle: str) -> bytes:
-    """Render an informative status JPEG over the clean site preview if no camera/video exists."""
-    placeholder_path = LIVE_DIR.parent / "dashboard" / "static" / "assets" / "placeholder_site.jpg"
-    if placeholder_path.exists():
-        img = cv2.imread(str(placeholder_path))
-        img = cv2.resize(img, (640, 480), interpolation=cv2.INTER_AREA) if img is not None else np.zeros((480, 640, 3), dtype=np.uint8)
-    else:
-        img = np.zeros((480, 640, 3), dtype=np.uint8)
-        img[:] = (22, 27, 38)
-    overlay = img.copy()
-    cv2.rectangle(overlay, (0, 360), (640, 480), (15, 23, 42), -1)
-    cv2.addWeighted(overlay, 0.82, img, 0.18, 0, img)
-    cv2.putText(img, f"PPE-VisionAI Live Monitor | {title}", (20, 398), cv2.FONT_HERSHEY_SIMPLEX, 0.62, (129, 140, 248), 2)
-    cv2.putText(img, subtitle, (20, 430), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (226, 232, 240), 1)
+    """Render an informative status JPEG if no webcam and no demo video exist."""
+    img = np.zeros((480, 640, 3), dtype=np.uint8)
+    img[:] = (22, 27, 38)
+    cv2.rectangle(img, (24, 24), (616, 456), (71, 85, 105), 2)
+    cv2.putText(img, "PPE-VisionAI Live Monitor", (48, 92), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (129, 140, 248), 2)
+    cv2.putText(img, title, (48, 210), cv2.FONT_HERSHEY_SIMPLEX, 0.72, (248, 113, 113), 2)
+    cv2.putText(img, subtitle, (48, 255), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (203, 213, 225), 1)
     cv2.putText(
         img,
         "Run CLI: python live/pipeline.py --source 0 --mirror --show",
-        (20, 458),
+        (48, 330),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.46,
+        0.52,
         (148, 163, 184),
         1,
     )
-    ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 88])
+    ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
     return buf.tobytes() if ok else b""
 
 
